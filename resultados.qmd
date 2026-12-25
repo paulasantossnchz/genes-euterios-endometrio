@@ -1,0 +1,77 @@
+# Resultados
+
+## Calidad y exploración de los datos {#sec-exploracion}
+
+### RNA-seq
+
+Las 22 muestras de RNA-seq tienen calidad suficiente y no se excluye ninguna. El mapeo único está entre el 86,4 y el 94,2 %, no hay indicios de degradación y todas son de mujer. El control de calidad completo está en la @sec-anexo-qc.
+
+La biología es la principal fuente de variación en los dos estudios. En GSE86491, el primer componente de la PCA (62,8 % de la varianza) separa las biopsias proliferativas de las de la ventana, y los genotipos confirman que hay una biopsia de cada fase por mujer. En GSE114296, el primer componente (85,9 %) separa los controles de las células decidualizadas.
+
+**En GEO están intercambiadas las condiciones de cuatro muestras de GSE114296**: dos controles son en realidad células decidualizadas 3 días, y al revés. Lo demuestran los marcadores de decidualización (*FOXO1*, *IGFBP1* y *PRL*) y la comparación con los datos por muestra que publicaron los autores. Todos los análisis usan las etiquetas corregidas (@sec-anexo-exploracion).
+
+Los dos estudios tienen también un sesgo de GC, que en GSE86491 está en parte confundido con la fase. Por eso los resultados se comprueban con una corrección específica (@sec-anexo-gc).
+
+El código, las tablas y las figuras de este apartado están en `analysis/02_exploracion.qmd` y `output/02_exploracion/`.
+
+### Microarrays de GSE234368 {#sec-gse234368}
+
+En los microarrays, las biopsias se ordenan en un anillo que sigue el ciclo (@fig-pca). Las fases vecinas se solapan, sobre todo la secretora media con la tardía, y ningún lote forma un grupo propio. Quedan 15333 genes para el análisis, entre ellos 133 de los 149 euterios (`analysis/04_GSE234368.qmd`; @sec-anexo-micro).
+
+![PCA de GSE234368 con las 500 sondas más variables. El color indica la fase del ciclo y la forma, la fase principal: menstrual (rombo), proliferativa (círculo) o secretora (triángulo). Los círculos vacíos son las biopsias sin fase histológica.](analysis/04_GSE234368_files/figure-html/fig-a04-pca-1.png){#fig-pca}
+
+## Expresión diferencial {#sec-gse234368-de}
+
+**De la proliferativa a la ventana cambian miles de genes; de la ventana a la secretora tardía, muchos menos.** En GSE86491 hay 3083 DEG entre la proliferativa y la ventana. En GSE234368 son 2453 en esa misma transición y 2896 entre la proliferativa y la secretora tardía, pero solo 772 entre la secretora media y la tardía, y con efectos más pequeños (@fig-volcano).
+
+![Volcano plots de GSE234368 (limma). De izquierda a derecha: secretora media frente a proliferativa media, secretora tardía frente a proliferativa media y secretora tardía frente a media. En coral, los genes que suben, y en azul, los que bajan (FDR < 0,05 y |log2FC| > 0,58). Líneas discontinuas: umbral de log2FC.](analysis/04_GSE234368_files/figure-html/fig-a04-volcano-1.png){#fig-volcano}
+
+El gen más significativo entre la secretora tardía y la media es *IGFBP1*, marcador de decidualización, que sube unas 14 veces y sirve de control positivo.
+
+En las células de GSE114296 cambian 5987 genes a los 3 días y 6053 a los 8 días frente al control, y 2870 entre los 8 y los 3 días. Estos números no se pueden comparar con los de las biopsias, porque una sola línea celular varía mucho menos que un grupo de mujeres. Por eso los estudios se comparan por el enriquecimiento de los genes euterios y no por el número de DEG.
+
+Las tablas por contraste están en la @sec-anexo-deg, y los resultados completos, en `analysis/03_expresion_diferencial.qmd`, `analysis/04_GSE234368.qmd` y sus carpetas de `output/`.
+
+## Genes euterios {#sec-fisher}
+
+De los 149 genes euterios se pueden evaluar 134 en GSE86491, 133 en GSE234368 y 113 en GSE114296. En las células faltan sobre todo genes inmunitarios, como es de esperar en una línea de fibroblastos. Los resultados de este apartado salen de `analysis/05_fisher.qmd` y se guardan en `output/05_fisher/`.
+
+### Enriquecimiento
+
+**Entre la secretora media y la tardía suben 17 genes euterios, cuando por azar se esperarían 3,7 (OR 5,26), y no baja ninguno.** Es el contraste que prueba la hipótesis, y el resultado es firme (@fig-fisher).
+
+![Genes euterios que suben o bajan en cada contraste (punto relleno) frente a los esperados por azar (punto vacío), en el análisis principal (test exacto de Fisher). Cuanto más a la derecha queda el punto relleno del vacío, mayor es el enriquecimiento. En color, los resultados con FDR < 0,05 (coral si suben, azul si bajan), y en gris, los no significativos.](analysis/05_fisher_files/figure-html/fig-a05-esperado-1.png){#fig-fisher}
+
+La figura muestra otros dos patrones. Al entrar en la ventana, los euterios bajan: están sobrerrepresentados entre los genes que bajan, y no entre los que suben, en los dos estudios de biopsias, que son independientes.
+
+In vitro cambian en los dos sentidos. Frente al control predominan los que suben, pero entre los 8 y los 3 días suben 17 y bajan 22.
+
+Todos los resultados significativos de la figura son firmes. Los odds ratio, sus intervalos y los FDR están en la @tbl-fisher.
+
+### Genes que suben en la secretora tardía
+
+De los 17 genes que suben, 9 están anotados como inmunitarios, y 6 suben también in vitro entre los 3 y los 8 días (@fig-subida). Estos seis (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2*) forman el componente estromal, porque en el cultivo solo hay estroma. Otros 8 no se expresan lo suficiente en esas células para evaluarlos.
+
+![Los 17 genes euterios que suben de la secretora media a la tardía en GSE234368. Cuanto más larga es la línea, más sube el gen. El color indica qué le pasa in vitro entre los 3 y los 8 días, y el rombo, los anotados como inmunitarios en Gene Ontology.](analysis/05_fisher_files/figure-html/fig-a05-subida-1.png){#fig-subida}
+
+### Genes que bajan en la ventana
+
+Al entrar en la ventana bajan 26 euterios en GSE86491 y 20 en GSE234368, con 9 en común. El que más baja en ambos es *MMP7*. Más o menos una cuarta parte son genes de ciclo celular, pero sin ellos el enriquecimiento se mantiene (OR 2,61 en GSE86491 y 1,90 en GSE234368). Pocos vuelven a subir en la secretora tardía; *MMP7* y *SRPX2* lo hacen tras bajar en los dos estudios. La lista de genes está en la @sec-anexo-fisher.
+
+### Perfil en el ciclo
+
+**Los genes euterios no se activan en una sola fase.** De los 52 que cambian en GSE234368, 20 tienen su máximo en la proliferativa, 11 en la secretora tardía y 17 en la menstrual. En la ventana de implantación solo hay 3: *HAND2*, *IP6K3* y *SGSM1* (@fig-fase). En *HAND2* la diferencia es mínima: sube al entrar en la ventana y sigue igual de alto en la secretora tardía (FDR = 0,96 entre las dos fases).
+
+![Número de genes euterios que tienen su máxima expresión en cada fase del ciclo, de los 52 que cambian en GSE234368.](analysis/05_fisher_files/figure-html/fig-a05-fase-1.png){#fig-fase}
+
+El perfil gen a gen (@fig-perfiles) muestra qué hay en cada bloque: genes de ciclo celular en la proliferativa, de células NK y otros leucocitos en la secretora tardía, y de leucocitos y remodelación en la menstrual. La proliferativa temprana y la menstrual tienen pocas biopsias (5 y 12), así que sus medias son menos precisas.
+
+![Perfil de expresión de los genes euterios diferenciales en GSE234368 en las siete fases del ciclo. Expresión media por fase ajustada por lote y edad, en z-score dentro de cada gen; los genes se agrupan por la fase de máxima expresión.](output/05_fisher/perfiles_euterios.png){#fig-perfiles}
+
+### Función y red de interacciones
+
+En STRING, los genes euterios forman dos módulos (@fig-red): uno de ciclo celular, con máximo en la proliferativa, y otro de leucocitos centrado en *HCK*, que une genes de la secretora tardía y de la menstrual. Los seis genes del componente estromal no forman un módulo, y *HAND2* solo se une a *PTCH1* y *HOXD11*.
+
+![Red de interacción STRING (confianza ≥ 0,4) de los 52 genes euterios diferenciales en GSE234368; solo se muestran los 24 genes con alguna interacción. Color: fase de máxima expresión; grosor de la arista: confianza de la interacción.](output/06_funcional/red_string.png){#fig-red}
+
+En Gene Ontology ningún término es significativo en ningún bloque (p.adjust ≥ 0,63), así que solo se usa como descripción (@sec-anexo-fisher). El código está en `analysis/06_funcional.qmd`, y los resultados, en `output/06_funcional/`.

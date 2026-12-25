@@ -1,0 +1,491 @@
+---
+title: "Test de Fisher y perfiles de los genes euterios"
+format: html
+---
+
+## Objetivo
+
+Comprobar si los 149 genes euterios (Marinić et al., 2021) están sobrerrepresentados entre los genes que suben y entre los que bajan en cada estudio y contraste, identificar qué genes forman cada resultado y describir en qué fase del ciclo se expresan:
+
+1. GSE86491: ventana de implantación frente a proliferativa.
+2. GSE234368: secretora media y tardía frente a proliferativa media, y secretora tardía frente a media.
+3. GSE114296 (apoyo in vitro): 3 días frente a control, 8 días frente a control y 8 días frente a 3 días.
+
+![Situación de los tres estudios en el ciclo menstrual, con sus grupos y contrastes. En coral, el contraste que prueba la hipótesis. GSE114296 es un cultivo celular y no corresponde a días del ciclo.](../figuras/ciclo_estudios.png){#fig-estudios}
+
+El esquema está dibujado con código en LaTeX (TikZ), disponible en [figuras/ciclo_estudios.tex](../figuras/ciclo_estudios.tex).
+
+El contraste que pone a prueba la hipótesis es secretora tardía frente a media (GSE234368). Cada test se repite con el umbral de sensibilidad y, en RNA-seq, con la tabla de edgeR con cqn. Una conclusión es firme solo si se mantiene en todos.
+
+## Preparación
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_knit$set(root.dir = here::here())
+```
+
+### Parámetros
+
+```{r}
+#| label: params
+params <- list(
+  dir_DE     = "output/03_expresion_diferencial",
+  dir_gse68     = "output/04_GSE234368",
+  genes_file = "data/mapeo_149.csv",
+  out_dir    = "output/05_fisher"
+)
+dir.create(here::here(params$out_dir), recursive = TRUE, showWarnings = FALSE)
+```
+
+### Paquetes
+
+```{r}
+#| label: libraries
+#| message: false
+library(tidyverse)             # dplyr, ggplot2, readr
+library(here)                  # paths relative to the project root
+source(here("config/colors_config.R"))   # colours and theme of all the plots
+# org.Hs.eg.db is called with :: 
+# for showing the plot in the HTML and save it as PDF 
+save_plot <- function(p, name, width = 7, height = 5) {
+  ggsave(here(params$out_dir, name), p, width = width, height = height)
+  p
+}
+```
+
+## Datos
+
+```{r}
+#| label: load
+de01   <- readRDS(here(params$dir_DE, "de_results.rds"))            # RNA-seq: tables[[method]][[contrast]]
+de02   <- readRDS(here(params$dir_gse68, "de_results_GSE234368.rds"))  # arrays: de[[contrast]], stage_means
+genes <- read_csv(here(params$genes_file), show_col_types = FALSE)
+
+```
+
+> En el test de Fisher se usan dos análisis de RNA-seq, `limma_tmm` (principal) y `edger_cqn` (sensibilidad), con 4 contrastes cada uno, y los 3 contrastes de fase de GSE234368. **El universo de cada estudio son los genes analizados en él**.
+
+Los resultados están repartidos en 11 tablas, una por análisis y contraste. Aquí se juntan en una sola, `de_all`, para poder contar en cada contraste cuántos genes suben o bajan y cuántos de ellos son euterios. A cada gen se le añade:
+
+- `dir_main`: si sube, baja o no cambia (`up`, `down`, `ns`) con el umbral principal. Ya viene calculada de la expresión diferencial.
+- `dir_sens`: lo mismo con el umbral de sensibilidad, que se calcula aquí.
+- `eutherian`: si es uno de los 149 genes euterios.
+
+```{r}
+#| label: harmonize
+
+# Join the contrasts of each analysis, FDR in edgeR and adj.P.Val in limma
+limma_tmm   <- bind_rows(de01$tables$limma_tmm, .id = "contrast") |> rename(fdr = adj.P.Val)
+edger_cqn   <- bind_rows(de01$tables$edger_cqn, .id = "contrast") |> rename(fdr = FDR)
+limma_array <- bind_rows(de02$de, .id = "contrast") |> rename(fdr = adj.P.Val)
+
+
+# Join the three analyses and keep the necessary columns
+de_all <- bind_rows(limma_tmm = limma_tmm, edger_cqn = edger_cqn, limma_array = limma_array, .id = "method") |>
+  as_tibble() |>
+  select(method, contrast, gene_id, logFC, fdr, dir_main = direction)
+
+# Which GSE does each contrast come from?
+de_all$study <- "GSE114296"
+de_all$study[de_all$contrast == "GSE86491"]  <- "GSE86491"
+de_all$study[de_all$method == "limma_array"] <- "GSE234368"
+
+# Direction with the sensitivity threshold: |log2FC| > 0.58 in RNA-seq, > 1 in arrays
+lfc_sens <- ifelse(de_all$method == "limma_array", 1, log2(1.5))
+de_all$dir_sens <- "ns"
+de_all$dir_sens[de_all$fdr < 0.05 & de_all$logFC >  lfc_sens] <- "up"
+de_all$dir_sens[de_all$fdr < 0.05 & de_all$logFC < -lfc_sens] <- "down"
+
+# Which genes are eutherian? Remove the version of the id as the list does not have it
+de_all$eutherian <- sub("\\..*$", "", de_all$gene_id) %in% genes$ensembl
+
+# Genes up, down or not changing in each contrast
+table(paste(de_all$method, de_all$contrast), de_all$dir_main)
+```
+
+> `de_all` tiene una fila por gen, contraste y análisis. Los recuentos de genes que suben y bajan son los de las tablas de expresión diferencial del informe.
+
+Antes de hacer el test de Fisher, se comprueba cuántos de los 149 genes euterios se pueden analizar en cada estudio.
+
+```{r}
+#| label: universe
+
+# How many eutherian genes can be tested in each study? One analysis per study is enough
+univ <- de_all %>%
+  filter(method %in% c("limma_tmm", "limma_array")) %>%
+  distinct(study, gene_id, eutherian) %>%
+  group_by(study) %>%
+  summarise(universe = n(), eutherian = sum(eutherian), pct = round(100 * eutherian / universe, 2))
+univ
+
+# Which eutherian genes are missing in each study?
+for (s in univ$study) {
+  ids <- sub("\\..*$", "", unique(de_all$gene_id[de_all$study == s]))
+  cat("\n", s, ":", genes$symbol_marinic[!genes$ensembl %in% ids])
+}
+```
+
+> De los 149 genes euterios se pueden evaluar **134** en **GSE86491**, **133** en **GSE234368** y **113** en **GSE114296**. Son menos del 1 % de los genes de cada universo, y ese mismo porcentaje se esperaría entre los DEG si ser euterio no influyera.
+>
+> En GSE114296 faltan 36, más del doble que en las biopsias. Como es un cultivo que solo tiene fibroblastos del estroma, podrían ser genes de células inmunitarias. Para comprobarlo se marcan los euterios anotados en Gene Ontology como *immune system process* (GO:0002376, con todos sus términos hijos).
+
+```{r}
+#| label: immune
+
+# Which eutherian genes are annotated as immune in GO?
+immune <- AnnotationDbi::select(org.Hs.eg.db::org.Hs.eg.db, keys = "GO:0002376",
+                                keytype = "GOALL", columns = "ENSEMBL")
+genes$immune <- genes$ensembl %in% immune$ENSEMBL
+
+# Are the genes missing in GSE114296 mostly immune?
+ids_114 <- sub("\\..*$", "", de_all$gene_id[de_all$study == "GSE114296"])
+genes$missing_114 <- !genes$ensembl %in% ids_114
+table(missing = genes$missing_114, immune = genes$immune)
+genes$symbol_marinic[genes$missing_114 & genes$immune]
+```
+
+> De los 36 ausentes, 23 son inmunitarios, frente a 29 de los 113 que sí se evalúan. GSE114296 pierde buena parte del componente inmunitario de los euterios, y un resultado distinto en este estudio puede deberse a los genes que faltan y no a la decidualización.
+
+## Test de Fisher
+
+```{r}
+#| label: fisher
+run_fisher <- function(is_eu, is_deg) {
+  tab  <- table(factor(is_eu, c(TRUE, FALSE)), factor(is_deg, c(TRUE, FALSE)))   # fixed row/column order
+  ft_g <- fisher.test(tab, alternative = "greater")   # one-sided test: enrichment only
+  ft_2 <- fisher.test(tab)                            # only for the two-sided 95% CI
+  tibble(a = tab[1, 1], b = tab[1, 2], c = tab[2, 1], d = tab[2, 2],
+         expected = sum(is_eu) * sum(is_deg) / length(is_eu),   # eutherian DEG expected by chance
+         OR = unname(ft_g$estimate),
+         ci_low = ft_2$conf.int[1], ci_high = ft_2$conf.int[2],
+         p = ft_g$p.value)
+}
+
+fisher_res <- de_all %>%
+  pivot_longer(c(dir_main, dir_sens), names_to = "threshold", values_to = "dir") %>%
+  mutate(threshold = sub("dir_", "", threshold)) %>%
+  crossing(sense = c("up", "down")) %>%
+  group_by(study, contrast, method, threshold, sense) %>%
+  summarise(run_fisher(eutherian, dir == sense), .groups = "drop")
+
+nrow(fisher_res)
+fisher_res %>% filter(threshold == "main") %>%
+  mutate(across(c(expected, OR, ci_low, ci_high), ~ round(.x, 2)), p = signif(p, 2)) %>%
+  print(n = Inf)
+```
+
+```{r}
+#| label: bh
+fisher_res <- fisher_res %>% mutate(fdr = p.adjust(p, method = "BH"))   # BH across the 44 tests
+
+# a result is firm only if it holds in every sensitivity analysis of its study, contrast and sense
+robust <- fisher_res %>%
+  group_by(study, contrast, sense) %>%
+  summarise(n_tests = n(), n_sig = sum(fdr < 0.05),
+            OR_min = round(min(OR), 2), OR_max = round(max(OR), 2),
+            fdr_max = signif(max(fdr), 2), .groups = "drop") %>%
+  mutate(firm = n_sig == n_tests)
+robust %>% print(n = Inf)
+```
+
+```{r}
+#| label: fig-a05-esperado
+#| fig-cap: 'Genes euterios que suben o bajan en cada contraste (punto relleno) frente a los esperados por azar (punto vacío), en el análisis principal. Cuanto más a la derecha queda el punto relleno del vacío, mayor es el enriquecimiento. En color, los resultados con FDR < 0,05 (coral si suben, azul si bajan), y en gris, los no significativos.'
+#| fig-width: 9
+#| fig-height: 4.5
+
+# Main analysis only: one row per contrast and sense
+plot_data <- fisher_res %>%
+  filter(threshold == "main", method != "edger_cqn") %>%
+  mutate(contrast = factor(contrast,
+                           levels = c("D8_vs_D3", "D8_vs_C", "D3_vs_C", "late_vs_prolif", "mid_vs_prolif", "GSE86491", "late_vs_mid"),
+                           labels = c("In vitro: 8 días vs. 3 días", "In vitro: 8 días vs. control", "In vitro: 3 días vs. control",
+                                      "Sec. tardía vs. prolif. (GSE234368)", "Sec. media vs. prolif. (GSE234368)",
+                                      "Ventana vs. prolif. (GSE86491)", "Sec. tardía vs. media (GSE234368)")),
+         sense = factor(sense, levels = c("up", "down"), labels = c("Suben", "Bajan")),
+         signif = ifelse(fdr < 0.05, paste(sense, "(FDR < 0,05)"), "No significativo"),
+         signif = factor(signif, levels = names(pal_signif)))
+
+# Empty point = expected by chance, filled point = observed
+p <- ggplot(plot_data, aes(y = contrast, colour = signif)) +
+  geom_segment(aes(x = expected, xend = a, yend = contrast), linewidth = 1) +
+  geom_point(aes(x = expected), shape = 21, fill = "white", size = 3, stroke = 1) +
+  geom_point(aes(x = a), size = 3.5) +
+  geom_text(aes(x = a, label = a, hjust = ifelse(a >= expected, -0.8, 1.8)), size = 3.5, show.legend = FALSE) +
+  facet_wrap(~ sense) +
+  scale_colour_manual(values = pal_signif) +
+  scale_x_continuous(limits = c(-4, 42)) +
+  labs(x = "Número de genes euterios (vacío: esperado; relleno: observado)", y = NULL, colour = NULL) +
+  theme_teal() +
+  theme(legend.position = "bottom")
+save_plot(p, "observado_esperado.pdf", width = 9, height = 4.5)
+```
+
+> Se compara el número de euterios DEG observado con el esperado por azar (euterios × DEG / universo).
+>
+> - **Secretora tardía frente a media (prueba la hipótesis): suben 17 euterios frente a 3,7 esperados (OR 5,26, p = 1,8 × 10⁻⁷) y no baja ninguno.** Se mantiene con |log2FC| > 1, aunque con pocos genes (4 frente a 0,8).
+> - **Ventana frente a proliferativa:** hay enriquecimiento solo entre los que bajan, en los dos estudios de biopsias (26 y 20 euterios frente a unos 10 esperados en cada uno). Es firme en todos los análisis de sensibilidad.
+> - **Secretora tardía frente a proliferativa:** lo hay en los dos sentidos, más claro entre los que suben (OR 2,20) que entre los que bajan (OR 1,74). También se mantiene con el otro umbral.
+> - **In vitro (apoyo):** frente al control, solo entre los que suben, con casi el doble de lo esperado. Entre los 8 y los 3 días, en los dos sentidos.
+
+## Genes euterios que cambian
+
+El test dice cuántos euterios cambian. Aquí se ve cuáles son y se responde a dos preguntas:
+
+- **¿Bajan en la ventana solo porque el tejido deja de proliferar?**
+- **¿Suben en la secretora tardía por la decidualización del estroma o por la llegada de células inmunitarias?**
+
+### Lista de genes
+
+Se toman los euterios que cambian en el análisis principal y se marca si son de ciclo celular (GO:0007049, *cell cycle*, con sus términos hijos), igual que antes se marcaron los inmunitarios.
+
+```{r}
+#| label: eu-deg
+
+# Which eutherian genes are annotated as cell cycle in GO?
+cc <- AnnotationDbi::select(org.Hs.eg.db::org.Hs.eg.db, keys = "GO:0007049",
+                            keytype = "GOALL", columns = "ENSEMBL")
+cc_ids <- unique(cc$ENSEMBL)
+genes$cell_cycle <- genes$ensembl %in% cc_ids
+table(cell_cycle = genes$cell_cycle)
+
+# Eutherian genes that change, main analysis: one row per gene and contrast
+eu_deg <- de_all %>%
+  filter(method %in% c("limma_tmm", "limma_array"), eutherian, dir_main != "ns") %>%
+  mutate(ensembl = sub("\\..*$", "", gene_id)) %>%
+  left_join(genes, by = "ensembl") %>%
+  select(study, contrast, symbol = symbol_marinic, ensembl, dir = dir_main, logFC, fdr, cell_cycle)
+
+# Same numbers as the observed genes in the Fisher test
+table(eu_deg$contrast, eu_deg$dir)
+```
+
+> De los 149 euterios, 18 (12 %) son de ciclo celular.
+
+### Descenso en la ventana
+
+```{r}
+#| label: fig-a05-descenso
+#| fig-cap: 'Genes euterios que bajan de la proliferativa a la ventana en los dos estudios de biopsias. Cuanto más larga es la línea, más baja el gen. El color indica su anotación en Gene Ontology y el rombo, los 9 genes que bajan en los dos estudios.'
+#| fig-width: 9
+#| fig-height: 6
+
+# Genes that go down from proliferative to window, with their GO annotation
+down_win <- eu_deg %>% filter(contrast %in% c("GSE86491", "mid_vs_prolif"), dir == "down")
+down_win$group <- "Otros"
+down_win$group[down_win$cell_cycle] <- "Ciclo celular"
+down_win$group[down_win$ensembl %in% genes$ensembl[genes$immune]] <- "Inmunitario"
+table(down_win$study, down_win$group)
+
+# Which genes go down in both studies?
+both <- intersect(down_win$symbol[down_win$study == "GSE86491"],
+                  down_win$symbol[down_win$study == "GSE234368"])
+both
+down_win$in_both <- ifelse(down_win$symbol %in% both, "En los dos estudios", "Solo en uno")
+
+# Order the genes by log2FC inside each study
+down_win <- down_win %>% arrange(desc(logFC))
+down_win$row <- paste(down_win$study, down_win$symbol)
+down_win$row <- factor(down_win$row, levels = down_win$row)
+
+p <- ggplot(down_win, aes(logFC, row, colour = group)) +
+  geom_segment(aes(x = 0, xend = logFC, yend = row), linewidth = 0.8) +
+  geom_point(aes(shape = in_both), size = 3) +
+  facet_wrap(~ study, scales = "free_y") +
+  scale_y_discrete(labels = function(x) sub(".* ", "", x)) +     # show only the gene name
+  scale_colour_manual(values = pal_group) +
+  scale_shape_manual(values = c("En los dos estudios" = 18, "Solo en uno" = 16)) +
+  labs(x = "log2FC (ventana - proliferativa)", y = NULL, colour = NULL, shape = NULL) +
+  theme_teal() +
+  theme(legend.position = "bottom")
+save_plot(p, "descenso_ventana.pdf", width = 9, height = 6)
+```
+
+> - **En los dos estudios bajan 9 genes**, y *MMP7* es el que más baja en ambos.
+> - **Una cuarta parte es de ciclo celular** (7 de 26 y 5 de 20), el doble que entre los 149.
+> - **Los inmunitarios bajan casi solo en GSE86491** (9, frente a 1 en GSE234368). Puede deberse a que cambie la proporción de células inmunitarias en la biopsia y no a la regulación de cada célula.
+
+Para saber si el descenso se debe solo al fin de la proliferación, se repite el test sin los genes de ciclo celular, tanto euterios como no euterios.
+
+```{r}
+#| label: fisher-no-cc
+
+# Fisher test without the cell cycle genes in the universe
+no_cc <- de_all %>%
+  filter(method %in% c("limma_tmm", "limma_array"),
+         contrast %in% c("GSE86491", "mid_vs_prolif"),
+         !(sub("\\..*$", "", gene_id) %in% cc_ids)) %>%
+  group_by(study) %>%
+  summarise(run_fisher(eutherian, dir_main == "down"))
+no_cc
+```
+
+> **El fin de la proliferación explica parte del descenso, pero no todo.** Sin los genes de ciclo celular siguen bajando más euterios de los esperados por azar: 19 frente a 8,2 en GSE86491 (OR 2,61; IC 1,50-4,32) y 15 frente a 8,5 en GSE234368 (OR 1,90; IC 1,02-3,30; p = 0,021). El segundo resultado es más débil, porque su intervalo casi incluye el 1 (ninguna asociación).
+
+### Subida en la secretora tardía
+
+Las células in vitro solo tienen estroma. Si un gen sube también en ellas, la subida puede venir de la decidualización. Si no se expresa en ellas, es probable que en la biopsia venga de otras células.
+
+```{r}
+#| label: fig-a05-subida
+#| fig-cap: 'Los 17 genes euterios que suben de la secretora media a la tardía. Cuanto más larga es la línea, más sube el gen. El color indica qué le pasa in vitro entre los 3 y los 8 días, y el rombo, los anotados como inmunitarios en Gene Ontology.'
+#| fig-width: 8
+#| fig-height: 5
+
+# What happens in vitro (3 to 8 days) to the genes that go up in late secretory?
+up_late <- eu_deg %>% filter(contrast == "late_vs_mid", dir == "up")
+up_d8   <- eu_deg$symbol[eu_deg$contrast == "D8_vs_D3" & eu_deg$dir == "up"]
+up_late$in_vitro <- "Se evalúa, pero no sube"
+up_late$in_vitro[up_late$symbol %in% up_d8] <- "Sube también"
+up_late$in_vitro[up_late$ensembl %in% genes$ensembl[genes$missing_114]] <- "No se expresa lo suficiente"
+up_late$immune <- ifelse(up_late$ensembl %in% genes$ensembl[genes$immune], "Inmunitario", "No inmunitario")
+table(up_late$in_vitro, up_late$immune)
+
+p <- ggplot(up_late, aes(logFC, reorder(symbol, logFC), colour = in_vitro)) +
+  geom_segment(aes(x = 0, xend = logFC, yend = reorder(symbol, logFC)), linewidth = 0.8) +
+  geom_point(aes(shape = immune), size = 3.5) +
+  scale_colour_manual(values = pal_in_vitro) +
+  scale_shape_manual(values = c("Inmunitario" = 18, "No inmunitario" = 16)) +
+  labs(x = "log2FC (secretora tardía - media)", y = NULL, colour = "In vitro", shape = NULL) +
+  theme_teal()
+save_plot(p, "subida_tardia.pdf", width = 8, height = 5)
+```
+
+> - **6 suben también in vitro** (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2*). Son los mejores candidatos al programa de decidualización.
+> - **8 no se expresan lo suficiente in vitro para evaluarlos**, y 5 de ellos son inmunitarios. Su subida puede reflejar la llegada de células inmunitarias al endometrio.
+> - **3 se evalúan in vitro, pero no suben** (*CYTIP*, *FOSB* y *ACACB*).
+>
+> En total, 9 de los 17 están anotados como inmunitarios. Cuatro de ellos suben también en el estroma in vitro, así que esa anotación no implica que el gen se exprese solo en leucocitos.
+>
+> Cinco genes bajan en la ventana y vuelven a subir en la secretora tardía: *MMP7* y *SRPX2* (bajan en los dos estudios) y *CYTIP*, *FYB* y *CD86* (solo en GSE86491). El resto de los que bajan y de los que suben son genes distintos.
+
+## Perfiles en el ciclo
+
+El test compara fases de dos en dos. Para ver en qué fase se expresa más cada gen se usan las siete fases de GSE234368, con las medias del modelo de limma, ya ajustadas por lote y edad.
+
+En el heatmap cada gen se compara consigo mismo (z-score: se resta su media y se divide por su desviación típica). Se ve la forma del perfil, no qué gen se expresa más que otro.
+
+```{r}
+#| label: fig-a05-fase
+#| fig-cap: 'Número de genes euterios que tienen su máxima expresión en cada fase del ciclo, de los 52 que cambian en GSE234368.'
+#| fig-width: 8
+#| fig-height: 4
+stage_order <- c("early_proliferative", "mid_proliferative", "late_proliferative",
+                 "early_secretory", "mid_secretory", "late_secretory", "menstrual")
+stage_lab   <- c("Prolif. temprana", "Prolif. media", "Prolif. tardía",
+                 "Sec. temprana", "Sec. media", "Sec. tardía", "Menstrual")
+
+# Eutherian genes that change in any contrast of GSE234368
+changing <- unique(eu_deg$ensembl[eu_deg$study == "GSE234368"])
+
+# z-score of each gene and stage where it is highest
+prof <- de02$stage_means %>%
+  filter(gene_id %in% changing) %>%
+  pivot_longer(-gene_id, names_to = "stage", values_to = "expr") %>%
+  group_by(gene_id) %>%
+  mutate(z    = (expr - mean(expr)) / sd(expr),
+         peak = stage[which.max(expr)]) %>%
+  ungroup() %>%
+  left_join(select(genes, gene_id = ensembl, symbol = symbol_marinic), by = "gene_id") %>%
+  mutate(stage = factor(stage, levels = stage_order, labels = stage_lab),
+         peak  = factor(peak,  levels = stage_order, labels = stage_lab))
+
+# How many genes have their maximum in each stage?
+peaks <- distinct(prof, gene_id, symbol, peak)
+p <- ggplot(peaks, aes(peak, fill = peak)) +
+  geom_bar(show.legend = FALSE) +
+  geom_text(stat = "count", aes(label = after_stat(count)), vjust = -0.5, colour = col_ink) +
+  scale_fill_manual(values = setNames(pal_stage[stage_order], stage_lab)) +
+  scale_y_continuous(limits = c(0, 19)) +
+  labs(x = "Fase de máxima expresión", y = "Número de genes euterios") +
+  theme_teal()
+save_plot(p, "fase_maxima.pdf", width = 8, height = 4)
+```
+
+```{r}
+#| label: fig-a05-perfiles
+#| fig-cap: 'Expresión de los 52 genes euterios que cambian en GSE234368 a lo largo de las siete fases del ciclo. El color compara cada gen consigo mismo (z-score), así que no sirve para comparar genes entre sí. Los genes están agrupados por la fase en la que más se expresan.'
+#| fig-height: 10
+
+# Heatmap, one block per stage of maximum
+gene_order <- peaks %>% arrange(peak, symbol) %>% pull(symbol)
+prof$symbol <- factor(prof$symbol, levels = rev(gene_order))
+p <- ggplot(prof, aes(stage, symbol, fill = z)) +
+  geom_tile() +
+  scale_fill_gradient2(low = grad_diverging[["low"]], mid = grad_diverging[["mid"]],
+                       high = grad_diverging[["high"]], midpoint = 0) +
+  facet_grid(peak ~ ., scales = "free_y", space = "free_y") +
+  labs(title = "Genes euterios diferenciales en GSE234368: perfil a lo largo del ciclo",
+       x = NULL, y = NULL, fill = "z-score") +
+  theme_teal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        axis.text.y = element_text(size = 6),
+        strip.text.y = element_text(angle = 0))
+save_plot(p, "perfiles_euterios.pdf", width = 7, height = 10)
+ggsave(here(params$out_dir, "perfiles_euterios.png"), p, width = 7, height = 10, dpi = 300)
+```
+
+> **Los euterios no se concentran en la ventana.** Solo 3 de los 52 tienen ahí su máximo: *HAND2*, *IP6K3* y *SGSM1*. *HAND2* es un gen estromal inducido por progesterona y central en Marinić et al. (2021).
+>
+> - **Proliferativa (20):** incluye 6 genes de ciclo celular, todos en la proliferativa media, que caen cuando el tejido deja de proliferar.
+> - **Secretora tardía (11):** 4 son inmunitarios (*IL2RB*, *CTSW*, *INPP5D* y *RIPOR2*). Es coherente con el aumento de las células NK uterinas en esta fase (Bulmer et al., 1991).
+> - **Menstrual (17):** 10 son inmunitarios (*CD86*, *CSF3R*, *HCK*, *FYB*, *ALOX5*…). Son altos al principio del ciclo y por eso bajan hacia la ventana; varios suben ya en la secretora tardía.
+>
+> Los cinco genes que bajan y vuelven a subir tienen su mínimo en la secretora temprana, justo antes de la ventana.
+>
+> La proliferativa temprana (5 biopsias) y la menstrual (12) tienen pocas muestras, así que sus medias son menos precisas.
+
+## Guardar resultados
+
+```{r}
+#| label: save
+write_csv(fisher_res, here(params$out_dir, "fisher_res.csv"))
+write_csv(eu_deg,     here(params$out_dir, "eutherian_deg.csv"))
+write_csv(peaks,      here(params$out_dir, "eutherian_peak_stage.csv"))
+saveRDS(list(fisher_res = fisher_res, robust = robust, eu_deg = eu_deg, no_cc = no_cc, peaks = peaks),
+        here(params$out_dir, "fisher_results.rds"))
+list.files(here(params$out_dir))
+```
+
+> En `output/05_fisher/` quedan los 44 tests (`fisher_res.csv`), la lista de euterios diferenciales por contraste (`eutherian_deg.csv`), la fase de máxima expresión de cada euterio diferencial en GSE234368 (`eutherian_peak_stage.csv`), el objeto `fisher_results.rds` y las figuras. Son la entrada del análisis funcional (`06_funcional.qmd`).
+
+## Conclusiones
+
+### Enriquecimiento
+
+Euterios observados frente a esperados por azar. En negrita, los resultados firmes (se mantienen en todos los análisis de sensibilidad).
+
+| Estudio | Comparación | Suben (obs. / esp.) | Bajan (obs. / esp.) |
+|---|---|---|---|
+| GSE86491 | Ventana frente a proliferativa | 10 / 13,2 | **26 / 10,1** |
+| GSE234368 | Secretora media frente a proliferativa media | 11 / 10,9 | **20 / 10,4** |
+| GSE234368 | Secretora tardía frente a proliferativa media | **25 / 12,8** | **20 / 12,4** |
+| GSE234368 | **Secretora tardía frente a media (hipótesis)** | **17 / 3,7** | 0 / 3,0 |
+| GSE114296 | 3 días frente a control | **38 / 20,9** | 19 / 17,6 |
+| GSE114296 | 8 días frente a control | **37 / 20,7** | 26 / 18,2 |
+| GSE114296 | 8 frente a 3 días | **17 / 9,6** | **22 / 8,8** |
+
+### Fase de máxima expresión
+
+| Proliferativa | Secretora temprana | Ventana | Secretora tardía | Menstrual |
+|---:|---:|---:|---:|---:|
+| 20 | 1 | 3 | 11 | 17 |
+
+::: {.callout-important}
+## Qué responde a la hipótesis
+- **Al entrar en la ventana, los euterios bajan** en los dos estudios de biopsias. Coinciden 9 genes; una cuarta parte son de ciclo celular, y sin ellos el enriquecimiento se mantiene.
+- **Entre la secretora media y la tardía, 17 euterios suben y ninguno baja**, lo que apoya en parte la hipótesis. Nueve están anotados como inmunitarios, y 6 suben también in vitro y forman el componente estromal (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1*, *P3H2*).
+- **In vitro**, los euterios cambian durante la decidualización en los dos sentidos.
+- **No se activan en una sola fase**: unos tienen su máximo al principio del ciclo y otros al final.
+:::
+
+## Información de la sesión
+
+```{r}
+#| label: session-info
+si <- sessionInfo()
+si$BLAS   <- basename(si$BLAS)      # file name only, without the local path
+si$LAPACK <- basename(si$LAPACK)
+si
+```

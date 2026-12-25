@@ -1,0 +1,477 @@
+---
+title: "Expresión del endometrio a lo largo del ciclo en microarrays"
+format: html
+---
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_knit$set(root.dir = here::here())
+```
+
+## Objetivo
+
+Comparar la expresión del endometrio entre fases del ciclo en GSE234368 (Teh et al., 2023), para después comprobar si los 149 genes euterios se activan en la secretora tardía más que en la ventana de implantación.
+ 
+Se parte de la matriz sin normalizar ya que la matriz que GEO ofrece por defecto (*series matrix*) ya está normalizada por los autores y corregida por lote con `ComBat`. 
+
+La fase del ciclo y el lote están en parte confundidos: los lotes 6.1 y 6.2 (nombres que les dieron los autores en GEO) son casi todo secretoras. Si al corregir el lote no se tuvo en cuenta la fase, se podría haber quitado también parte de la diferencia entre fases, y el artículo no explica cómo se hizo. Por eso, de la *series matrix* se usarán solo los metadatos (fase, lote, edad) y la comprobación de plataforma y escala. Las intensidades se toman de la matriz sin normalizar, se normalizan y se filtran las sondas no detectadas; el lote entra en el modelo de limma (`~ 0 + fase + lote + edad`), en lugar de corregirse antes, como se recomienda cuando el lote y los grupos están desequilibrados (Nygaard et al., 2016).
+
+::: {.callout-note title="Contrastes"}
+
+Secretora media frente a proliferativa media, secretora tardía frente a proliferativa media y **secretora tardía frente a secretora media**. La ventana de implantación corresponde a la secretora media, así que este último contraste pone a prueba la hipótesis directamente.
+:::
+
+
+El lote (`batch`) lo asignaron los autores en GEO (1, 2, 3, 5, 6.1, 6.2 y 7); el artículo no explica qué representa. El boxplot antes de normalizar confirma que agrupa arrays con intensidades parecidas.
+
+## Preparación
+
+### Parámetros
+
+```{r}
+#| label: params
+params <- list(
+  # input
+  gse_id       = "GSE234368",
+  geo_dir      = "data/GSE234368",          # GEOquery cache (series matrix, GPL, supplementary files)
+  nonnorm_file = "data/GSE234368/GSE234368_matrix_non-normalized.txt.gz",  # raw signal + detection p
+  genes_file   = "data/mapeo_149.csv",      # 149 eutherian genes -> Ensembl
+
+  # output
+  out_dir = "output/04_GSE234368",
+
+  # differential expression (FDR as in 03; lower lfc for arrays)
+  fdr      = 0.05,
+  lfc      = log2(1.5),   # main threshold for arrays: |FC| > 1.5 (arrays compress fold changes)
+  lfc_sens = 1,           # sensitivity threshold, the main one in the RNA-seq studies
+
+  det_p = 0.05            # a probe is detected in an array if its detection p < 0.05
+)
+```
+
+### Paquetes
+
+```{r}
+#| label: libraries
+#| message: false
+library(GEOquery)    # download series matrix, platform and supplementary files from GEO
+library(Biobase)     # ExpressionSet: exprs(), pData(), fData()
+library(limma)       # normalization and linear models for microarrays
+library(tidyverse)   # dplyr, ggplot2, readr, stringr
+library(ggrepel)     # labels that do not overlap
+library(here)        # paths relative to the project root
+library(illuminaHumanv4.db)   # annotation of Illumina HT-12 v4 probes (GPL10558)
+
+source(here("config/colors_config.R"))   # colours and theme of all the plots
+
+options(timeout = 600)   # the files are large; default download timeout is 60 s
+dir.create(here(params$out_dir), recursive = TRUE, showWarnings = FALSE)
+dir.create(here(params$geo_dir), recursive = TRUE, showWarnings = FALSE)
+
+# show the plot in the HTML and save it as PDF
+save_plot <- function(p, name, width = 7, height = 5) {
+  ggsave(here(params$out_dir, name), p, width = width, height = height)
+  p
+}
+```
+
+## Datos
+
+### Series matrix
+
+La *series matrix* es la tabla procesada que GEO ofrece por defecto: valores de expresión y metadatos de las muestras en un `ExpressionSet`. Como se ha mencionado en el objetivo, aquí solo se usa para comprobar la plataforma y la escala y para leer los metadatos.
+
+```{r}
+#| label: download-geo
+#| message: false
+gse <- getGEO(params$gse_id, GSEMatrix = TRUE, destdir = here(params$geo_dir))
+length(gse)                        
+eset <- gse[[1]] # platform
+annotation(eset)                   
+dim(eset)                          # probes x samples
+summary(as.vector(exprs(eset)))    # scale of the values
+```
+
+> Hay una sola plataforma, **GPL10558 (Illumina HumanHT-12 V4.0)**, con 47230 sondas y 290 muestras. Son todas las sondas del array: la matriz de GEO no trae aplicado el filtro de sondas que describe el artículo.
+>
+> Los valores están en escala log2 y llegan a 17,67. La mediana queda bastante por debajo de la media porque la mayoría de las sondas está cerca del mínimo (genes no expresados en el endometrio, que solo miden ruido de fondo) y una minoría tiene intensidades altas. Habrá que filtrar las no detectadas antes de limma.
+>
+> El rango solo dice que los datos están en log2, no si están normalizados. Según los metadatos (siguiente apartado), esta matriz ya está normalizada y corregida por lote; por eso las intensidades se toman de la matriz sin normalizar.
+
+### Metadatos
+
+La información de cada muestra (metadatos: fase, edad, lote) está en las columnas que terminan en `:ch1`. Se muestran solo tablas de frecuencias, no los datos de cada mujer.
+
+```{r}
+#| label: metadata
+pd <- pData(eset)
+ch <- grep(":ch1$
+", names(pd), value = TRUE)   # sample characteristics parsed by GEOquery
+ch
+for (v in ch) {
+  cat("\n##", v, "\n")
+  print(head(sort(table(pd[[v]], useNA = "ifany"), decreasing = TRUE), 10))   # 10 most frequent values
+}
+unique(pd$data_processing)                      # processing described by the authors
+```
+
+> De cada muestra hay edad, lote (`batch`), fase del ciclo (`cycle stage`), día postovulatorio (`pod`) y tejido, que es endometrio en todas. **No hay estado de endometriosis**, aunque en la cohorte del artículo la mayoría de las mujeres la tiene. No se puede ajustar por ella y se declara como limitación.
+>
+> La fase va codificada de 1 a 7, de menstrual a secretora tardía según el artículo. Hay 22 biopsias sin fase, que coinciden con las que el artículo describe como sin tejido suficiente para el informe histológico, y se excluyen del análisis. El día postovulatorio falta en dos de cada tres muestras, porque solo se asigna en la fase secretora, y no se usa en los contrastes.
+>
+> Hay siete lotes (no hay lote 4), de entre 27 y 85 arrays. En el campo de procesado los autores explican que usaron GenomeStudio, luego lumi y al final ComBat, así que esta matriz ya viene corregida por lote.
+
+### Fase, lote y edad
+
+```{r}
+#| label: stage-batch
+# cycle stage coding in GEO (Teh et al. 2023): 1 = menstrual ... 7 = late secretory
+stage_lv <- c("menstrual", "early_proliferative", "mid_proliferative", "late_proliferative",
+              "early_secretory", "mid_secretory", "late_secretory")
+
+# GEO stores the stage as a code 1-7; translate it into the stage name (NA stays NA)
+pd$stage <- factor(stage_lv[as.integer(pd$`cycle stage:ch1`)], levels = stage_lv)
+pd$batch <- factor(pd$`batch:ch1`)          # a label, not a number
+pd$age   <- as.numeric(pd$`age:ch1`)        # GEO stores everything as text
+table(lote = pd$batch, fase = pd$stage, useNA = "ifany")
+```
+
+> Los grupos son desiguales: 106 proliferativas (81 de ellas medias), 51 secretoras tempranas, 66 medias, 33 tardías y solo 12 menstruales.
+>
+> Todos los lotes tienen biopsias proliferativas y secretoras, así que el efecto del lote se puede estimar en el modelo. Aun así, los lotes 6.1 y 6.2 son casi todo secretoras (en el 6.1 hay 2 proliferativas y 31 secretoras). Es el problema que se explica en el objetivo y el motivo de meter el lote en el modelo de limma en lugar de usar la corrección de los autores.
+
+### Archivos suplementarios
+
+```{r}
+#| label: supp-files
+supp <- getGEOSuppFiles(params$gse_id, fetch_files = FALSE)   # list only, do not download
+supp[, c("fname", "url")]
+```
+
+> Hay dos archivos: `GSE234368_RAW.tar`, que suele contener los archivos crudos del escáner (`.idat`), y `GSE234368_matrix_non-normalized.txt.gz`, la matriz exportada de GenomeStudio antes de lumi y de ComBat. Se usa esta última porque parte del mismo punto que los autores y es mucho más manejable que los `.idat`.
+
+### Matriz sin normalizar
+Se descarga solo la matriz sin normalizar (`filter_regex` deja fuera el `.tar`) y, antes de leerla entera, se miran sus primeras líneas para saber cómo se llaman las columnas.
+
+```{r}
+#| label: download-nonnorm
+if (!file.exists(here(params$nonnorm_file))) {
+  # creates data/GSE234368/ and downloads only the file whose name matches
+  getGEOSuppFiles(params$gse_id, baseDir = here("data"), filter_regex = "non-normalized")
+}
+first <- readLines(here(params$nonnorm_file), n = 3)   # read 3 lines, not the whole file
+substr(first, 1, 200)                                  # beginning of each line
+hdr <- strsplit(first[1], "\t")[[1]]
+length(hdr)                                            # number of columns
+head(hdr, 6)
+tail(hdr, 3)
+```
+
+> La primera columna es `ID_REF`, el identificador de cada sonda (`ILMN_...`). Después, cada una de las 290 muestras tiene dos columnas: su señal y su p de detección (`Detection Pval`). Las columnas de señal llevan un código de los autores (`X210099`, …, `URS100`) en lugar del GSM de GEO, así que hay que emparejarlas con los metadatos.
+>
+> La p de detección indica si la sonda se distingue del fondo: es baja cuando sí y alta cuando no. Servirá para filtrar las sondas no detectadas, como hicieron los autores.
+
+```{r}
+#| label: match-samples
+sig_names <- hdr[seq(2, length(hdr), by = 2)]                 
+pd$array_id <- sub("^endometrial biopsy, ", "", pd$title)     
+identical(pd$array_id, sig_names)                            
+```
+
+> Los códigos coinciden uno a uno con los títulos de GEO y están en el mismo orden. Aun así, al leer la matriz las columnas se ordenan por código y no por posición, por si acaso.
+
+```{r}
+#| label: read-nonnorm
+raw <- read.delim(here(params$nonnorm_file), check.names = FALSE)   # keep the original column names
+E    <- as.matrix(raw[, seq(2, ncol(raw), by = 2)])      # signal
+detp <- as.matrix(raw[, seq(3, ncol(raw), by = 2)])      # detection p-value
+dimnames(E) <- dimnames(detp) <- list(raw$ID_REF, sig_names)
+E <- E[, pd$array_id]; detp <- detp[, pd$array_id]       # same order as the metadata, by code
+dim(E)
+sum(rownames(E) %in% featureNames(eset))                 # probes shared with the series matrix
+summary(as.vector(E))
+c(negative = mean(E < 0), not_detected = mean(detp >= params$det_p))   # fractions of all values
+```
+
+> Son las mismas sondas y muestras que en la *series matrix*, pero en su escala original, sin log2. GenomeStudio ya restó el fondo, así que las sondas no expresadas quedan cerca de 0 y una cuarta parte de los valores es negativa; las expresadas llegan a decenas de miles. Con valores negativos no se puede tomar el logaritmo directamente, y por eso hace falta una corrección de fondo que deje todo en positivo.
+>
+> Más de la mitad de los valores no se distingue del fondo (p de detección ≥ 0,05). Es lo esperable: en el endometrio solo se expresa una parte de los genes del array.
+
+## Normalización
+
+```{r}
+#| label: neqc
+# raw Illumina object: signal, detection p-values and probe ids
+x <- new("EListRaw", list(E = E, other = list(Detection = detp),
+                         genes = data.frame(Probe_Id = rownames(E))))
+y <- neqc(x, detection.p = "Detection")   # normexp background + log2 + quantile normalization
+dim(y)
+summary(as.vector(y$E))
+```
+
+> El aviso de `neqc` confirma que, como la matriz no trae sondas de control negativo, la media y la varianza del fondo se han estimado a partir de las p de detección.
+>
+> Ahora todos los valores son positivos y están en log2, entre 4,19 y 14,41. El mínimo, cercano a 4, es una cantidad fija que `neqc` suma a todas las sondas para que las no expresadas no den problemas al tomar el logaritmo. La mediana está muy cerca de ese mínimo: más o menos la mitad de los valores son fondo, como ya indicaban las p de detección. Esas sondas se quitarán en el filtro.
+>
+> El rango es distinto del de la matriz de los autores porque se ha normalizado de otra forma. Por eso los valores de las dos matrices no se comparan entre sí; lo que importa son las diferencias entre muestras dentro de cada una.
+
+### Control de calidad
+
+```{r}
+#| label: fig-a04-normalizacion
+#| fig-cap:
+#|   - 'Intensidad (log2) de los 290 arrays de GSE234368 antes (arriba) y después (abajo) de normalizar. Cada caja es un array y el color indica el lote.'
+#|   - 'Distribución de la intensidad (log2) de los 290 arrays de GSE234368 después de normalizar.'
+#| fig-height: 8
+raw_log <- log2(pmax(E, 1))            # for plotting only: negatives set to 1 so they can be logged
+ord <- order(pd$batch)                 # arrays sorted by batch
+batch_col <- pal_7[as.integer(pd$batch[ord])]   # one colour per batch
+par(mfrow = c(2, 1), mar = c(2, 4, 2, 1))
+boxplot(raw_log[, ord], outline = FALSE, names = FALSE, col = batch_col, border = batch_col, medcol = col_ink,
+        main = "Before neqc: log2(max(signal, 1))", ylab = "log2 intensity")
+boxplot(y$E[, ord], outline = FALSE, names = FALSE, col = batch_col, border = batch_col, medcol = col_ink,
+        main = "After neqc", ylab = "log2 intensity")
+par(mfrow = c(1, 1))
+plotDensities(y, legend = FALSE, col = col_ink, main = "Density of the 290 arrays after neqc")
+```
+
+> Antes de normalizar, ningún array se aparta de los demás de su lote, así que no se excluyen. Sí hay diferencias de intensidad global entre lotes (el 3 es el más bajo mientras que el 5 y el 6.1, algo más altos): es el efecto de lote que los autores corrigieron con ComBat.
+>
+> Después de `neqc` las densidades de los 290 arrays se superponen por completo, porque la normalización por cuantiles da a todas las muestras la misma distribución. Se ve un pico estrecho formado por las sondas no detectadas y una cola larga con las de genes expresados. La normalización iguala la distribución global, pero no los efectos de lote sobre genes concretos, y por eso el lote entra en el modelo con limma.
+
+### Filtrado de sondas
+
+```{r}
+#| label: fig-a04-filtrado
+#| fig-cap: 'Sondas de GSE234368 que se conservan, según su intensidad media. Se conservan las que se detectan en al menos 33 arrays.'
+n_min    <- sum(pd$stage == "late_secretory", na.rm = TRUE)   # smallest group in the contrasts
+detected <- rowSums(detp < params$det_p) >= n_min
+table(detected)
+yf <- y[detected, ]
+
+probe_df <- data.frame(mean_log2 = rowMeans(y$E), kept = detected)
+p <- ggplot(probe_df, aes(mean_log2, fill = kept)) +
+  geom_histogram(bins = 60) +
+  scale_fill_manual(values = pal_kept) +
+  labs(title = "GSE234368: probes kept by the detection filter",
+       x = "Mean log2 intensity after neqc", y = "Number of probes", fill = "Kept") +
+  theme_teal()
+save_plot(p, "filtrado_sondas.pdf")
+```
+
+> Se conservan 27559 sondas, algo más de la mitad: las detectadas (p < 0,05) en al menos 33 arrays, que es el tamaño de la secretora tardía, el grupo más pequeño de los contrastes. El umbral del artículo (20 % de los arrays, 58) habría eliminado genes que se expresan solo en la secretora tardía, que son precisamente los que interesan aquí.
+>
+> Las sondas eliminadas son las del pico de baja intensidad de la densidad (fondo). Hay que tener en cuenta que lo que queda todavía son sondas y no genes; varias de ellas pueden medir el mismo gen y algunas no tienen gen anotado.
+
+## Exploración
+
+```{r}
+#| label: fig-a04-pca
+#| fig-cap:
+#|   - 'PCA de GSE234368 con las 500 sondas más variables. El color indica la fase del ciclo y la forma, la fase principal (menstrual, proliferativa o secretora). Los círculos vacíos son las biopsias sin fase histológica.'
+#|   - 'El mismo PCA, coloreado por lote.'
+n_top <- 500                                                      # most variable probes for the PCA
+top <- order(apply(yf$E, 1, var), decreasing = TRUE)[1:n_top]
+pca <- prcomp(t(yf$E[top, ]))
+pve <- round(100 * pca$sdev^2 / sum(pca$sdev^2), 1)                    # % variance per PC
+pc_df <- data.frame(pca$x[, 1:2], stage = pd$stage, batch = pd$batch)
+ax <- labs(x = paste0("PC1 (", pve[1], "%)"), y = paste0("PC2 (", pve[2], "%)"))
+
+p <- ggplot(pc_df, aes(PC1, PC2, fill = stage, shape = stage)) +
+  geom_point(size = 2.2, stroke = 0.3, colour = col_ink) + ax +
+  scale_fill_manual(values = pal_stage, na.value = NA) +
+  scale_shape_manual(values = shape_stage, na.value = 1) +     # empty circle: no histological stage
+  labs(title = "GSE234368: PCA by cycle stage", fill = "Fase", shape = "Fase") + theme_teal()
+save_plot(p, "PCA_fase.pdf")
+p <- ggplot(pc_df, aes(PC1, PC2, fill = batch)) +
+  geom_point(shape = 21, size = 2.2, stroke = 0.3, colour = col_ink) + ax +
+  scale_fill_manual(values = pal_7) +
+  labs(title = "GSE234368: PCA by batch", fill = "Lote") + theme_teal()
+save_plot(p, "PCA_lote.pdf")
+```
+
+> **El ciclo es la principal fuente de variación.** PC1 (40,2 %) y PC2 (21,9 %) disponen las muestras en un anillo que sigue el orden del ciclo: proliferativa media (derecha), proliferativa tardía, secretora temprana (abajo), secretora media (izquierda), secretora tardía y menstrual (arriba), que cierra el círculo hacia la proliferativa. PC1 separa sobre todo la fase proliferativa de la secretora.
+>
+> Las fases vecinas se solapan. La proliferativa tardía se mezcla con la secretora temprana, la secretora media con la tardía, y hay algunas muestras fuera de la zona de su fase. Es coherente con la imprecisión de la datación histológica que señalan Teh et al. (2023).
+>
+> Ningún lote forma una nube propia. Los lotes 1, 2, 3 y 5 predominan en la zona proliferativa y los lotes 6.1 y 6.2 en la secretora, como corresponde a su composición por fases. Las 22 biopsias sin fase (no tenían tejido suficiente para la histología) caen dentro del anillo, sobre todo en la zona secretora. Es decir, su expresión es normal y no son arrays defectuosos. Aun así, se excluyen de la expresión diferencial porque, sin fase, no se pueden asignar a ningún grupo del modelo.
+
+## Anotación de sondas
+
+Las sondas tienen códigos de Illumina, así que se traducen a genes de Ensembl con `illuminaHumanv4.db`. Se quitan las sondas sin gen y, si una sonda apunta a varios genes o varias sondas miden el mismo gen, se conserva la primera. Así cada gen aparece una sola vez. Elegir la primera no depende de los resultados, así que no los sesga.
+
+```{r}
+#| label: annotate
+a  <- AnnotationDbi::select(illuminaHumanv4.db, keys = yf$genes$Probe_Id,
+                            columns = c("SYMBOL", "ENSEMBL"), keytype = "PROBEID")
+a1 <- a[!is.na(a$ENSEMBL), ]                          # remove probes without gene
+a2 <- a1[match(unique(a1$PROBEID), a1$PROBEID), ]     # one gene per probe (first)
+a3 <- a2[match(unique(a2$ENSEMBL), a2$ENSEMBL), ]     # one probe per gene (first)
+yg <- yf[match(a3$PROBEID, yf$genes$Probe_Id), ]
+yg$genes <- data.frame(probe_id = a3$PROBEID, gene_id = a3$ENSEMBL, gene_name = a3$SYMBOL)
+c(probes = nrow(yf), with_gene = length(unique(a1$PROBEID)), genes = nrow(yg))
+genes149 <- read_csv(here(params$genes_file), show_col_types = FALSE)
+sum(genes149$ensembl %in% yg$genes$gene_id)           # eutherian genes present after filtering
+```
+
+> La mayoría de las sondas detectadas (83 %) tiene gen de Ensembl. Con una sonda por gen quedan **15333 genes**, que son el universo de la expresión diferencial y del test de Fisher en este estudio, algo menos que en los de RNA-seq.
+>
+> De los 149 genes euterios, 133 están en la matriz. Los 16 restantes no tienen sonda en el array o no superan el filtro de detección.
+
+## Expresión diferencial
+
+Se ajusta un modelo lineal por gen con limma sobre las intensidades log2 de `neqc`.
+
+### Diseño y contrastes
+
+Se excluyen las 22 biopsias sin fase. Cada una de las siete fases es un nivel del factor (`~ 0 + fase`, una media por fase), y el lote y la edad entran como covariables. La proliferativa tiene tres subfases (temprana, media y tardía). Como referencia se usa solo la proliferativa media (n = 81), y no las tres juntas, porque las subfases difieren entre sí. Si se juntaran, esas diferencias se sumarían a la variabilidad entre muestras y sería más difícil detectar genes diferenciales. La menstrual, la secretora temprana y las proliferativas temprana y tardía siguen en el modelo, aunque no se comparan, ayudan a estimar el efecto del lote, de la edad y la variabilidad.
+
+```{r}
+#| label: design-contrasts
+keep  <- !is.na(pd$stage)                        # drop the 22 biopsies without stage
+ye    <- yg[, keep]
+stage <- droplevels(pd$stage[keep])
+batch <- droplevels(factor(sub("^batch ", "", pd$batch[keep])))   # "batch 6.1" is "6.1" 
+age   <- pd$age[keep]
+design <- model.matrix(~ 0 + stage + batch + age)
+colnames(design) <- sub("^stage", "", colnames(design))
+dim(design)
+is.fullrank(design)
+colSums(design[, levels(stage)])                 # arrays per stage
+cm <- makeContrasts(mid_vs_prolif  = mid_secretory  - mid_proliferative,
+                    late_vs_prolif = late_secretory - mid_proliferative,
+                    late_vs_mid    = late_secretory - mid_secretory,
+                    levels = design)
+cm
+```
+
+> El modelo tiene 268 biopsias y 14 coeficientes: las 7 fases, 6 de lote (el lote 1 es la referencia) y la edad. Es de rango completo, así que, aunque la fase y el lote estén en parte confundidos, se pueden estimar por separado. Quedan 254 grados de libertad residuales, de sobra para evitar el sobreajuste.
+>
+> En GEO el lote se guarda como `"batch 6.1"`; se cambia el nombre para que el espacio no dé problemas.
+>
+> Un valor positivo en `late_vs_mid` indica más expresión en la secretora tardía que en la secretora media (la ventana de implantación). **Es el contraste que pone a prueba la hipótesis.**
+
+### Modelo
+
+```{r}
+#| label: fig-a04-varianza
+#| fig-cap: 'Variabilidad de cada gen según su intensidad media en GSE234368, con la tendencia que tiene en cuenta limma.'
+fit  <- lmFit(ye, design)                # one linear model per gene
+fit2 <- contrasts.fit(fit, cm)           # from 14 coefficients to the 3 contrasts
+fit2 <- eBayes(fit2, trend = TRUE)       # moderated variance, prior depends on intensity
+plotSA(fit2, col = c(col_ink, col_up), main = "GSE234368: residual SD vs average log2 intensity")
+```
+
+> La variabilidad de los genes cambia con su intensidad, por eso se usa `eBayes(trend = TRUE)`, que tiene en cuenta esa tendencia al moderar la varianza.
+
+### Genes diferenciales
+
+Se consideran DEG los genes con FDR < 0,05 y |log2FC| > 0,58 (1,5 veces). Como análisis de sensibilidad se usa también |log2FC| > 1 (2 veces), el umbral de los estudios de RNA-seq.
+
+```{r}
+#| label: de-thresholds
+dt_main <- decideTests(fit2, p.value = params$fdr, lfc = params$lfc)        # main: |log2FC| > 0.58
+dt_sens <- decideTests(fit2, p.value = params$fdr, lfc = params$lfc_sens)   # sensitivity: |log2FC| > 1
+params[c("lfc", "lfc_sens")]                                                # check the values used
+summary(dt_main)
+summary(dt_sens)
+```
+
+> Con el umbral principal hay unos 2500 DEG entre la secretora media y la proliferativa, casi 2900 entre la tardía y la proliferativa y 772 entre la tardía y la media (429 suben y 343 bajan). Con |log2FC| > 1 quedan menos de la mitad; en la tardía frente a la media, 187.
+>
+> La tardía frente a la media es el contraste con menos cambios, algo esperable entre dos fases vecinas que ya se solapaban en la PCA.
+>
+> En microarrays se suele usar |FC| > 1,5 en lugar de 2 porque los cambios de expresión salen más pequeños que en RNA-seq. Además, combinar un umbral de FC con el FDR da listas de genes más reproducibles (Shi et al., 2008). Como el umbral cambia mucho el número de DEG, el test de Fisher se repite con los dos.
+
+```{r}
+#| label: de-tables
+de <- list()
+for (k in colnames(cm)) {
+  tt <- topTable(fit2, coef = k, number = Inf, sort.by = "none")   # all genes, original order
+  d_main <- as.vector(dt_main[, k])                                 # TestResults -> plain vector (-1, 0, 1)
+  d_sens <- as.vector(dt_sens[, k])
+  tt$direction      <- ifelse(d_main == 1, "up", ifelse(d_main == -1, "down", "ns"))
+  tt$direction_sens <- ifelse(d_sens == 1, "up", ifelse(d_sens == -1, "down", "ns"))
+  de[[k]] <- tt[, c("gene_id", "gene_name", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val",
+                    "direction", "direction_sens")]
+}
+sapply(de, function(d) table(d$direction))
+```
+
+> Se obtiene una tabla por contraste con los 15333 genes y las mismas columnas que en el análisis de los estudios de RNA-seq, más dos de dirección: `direction` (umbral principal) y `direction_sens` (sensibilidad), con `up`, `down` o `ns`. Los recuentos coinciden con los de `decideTests`.
+
+```{r}
+#| label: fig-a04-volcano
+#| fig-cap: 'Volcano plots de GSE234368: secretora media frente a proliferativa media, secretora tardía frente a proliferativa media y secretora tardía frente a media. En coral, los genes que suben, y en azul, los que bajan (FDR < 0,05 y |log2FC| > 0,58).'
+vol <- bind_rows(de, .id = "contrast")                                 # the 3 tables stacked
+vol$contrast <- factor(vol$contrast, levels = colnames(cm))           # keep the contrast order
+p <- ggplot(vol, aes(logFC, -log10(P.Value), colour = direction)) +
+  geom_point(size = 0.4, alpha = 0.6) +
+  geom_vline(xintercept = c(-params$lfc, params$lfc), linetype = "dashed") +
+  facet_wrap(~ contrast) +
+  scale_colour_manual(values = pal_direction) +
+  labs(title = "GSE234368: differential expression", x = "log2FC", y = "-log10(p)", colour = "Direction") +
+  theme_teal()
+save_plot(p, "volcano.pdf", width = 10, height = 4)
+head(de$late_vs_mid[order(de$late_vs_mid$P.Value), c("gene_name", "logFC", "adj.P.Val")], 10)
+```
+
+> Frente a la proliferativa los cambios son grandes, con log2FC de hasta ~±5 y p extremadamente bajas. Entre la secretora tardía y la media son más finos, casi todos entre -2 y +2. Con tantos arrays, cambios de apenas 1,3 veces salen muy significativos. El FDR casi no filtra, así que es el umbral de FC el que decide qué genes se consideran DEG.
+>
+> El gen más significativo de la tardía frente a la media es *IGFBP1*, marcador clásico de decidualización (el mismo que se usó en GSE114296 para corregir las etiquetas), que sube unas 14 veces en la secretora tardía. Es lo esperado, porque en la especie humana la decidualización es espontánea y avanza en la secretora tardía aunque no haya embrión, y sirve de control positivo: el contraste detecta el programa de decidualización. La pregunta del trabajo es si los genes euterios siguen ese mismo programa.
+>
+> *CXCL13* va en sentido contrario (log2FC -2,71), es decir, es más alto en la ventana de implantación.
+
+## Guardar resultados
+
+```{r}
+#| label: save
+for (k in names(de)) {
+  write_csv(de[[k]], here(params$out_dir, paste0("de_", k, ".csv")))   # one CSV per contrast
+}
+saveRDS(list(de = de, design = design, contrasts = cm,
+             stage_means = data.frame(gene_id = ye$genes$gene_id, fit$coefficients[, levels(stage)], row.names = NULL),
+             lfc = params$lfc, lfc_sens = params$lfc_sens, fdr = params$fdr),
+        here(params$out_dir, "de_results_GSE234368.rds"))
+list.files(here(params$out_dir))
+```
+
+> En `output/04_GSE234368/` quedan un CSV por contraste (`de_mid_vs_prolif.csv`, `de_late_vs_prolif.csv`, `de_late_vs_mid.csv`) y `de_results_GSE234368.rds`, con las tablas, el diseño, los contrastes, las medias por fase y los umbrales, junto con las figuras. El universo del test de Fisher son los 15333 `gene_id` de cualquiera de las tablas.
+
+## Conclusiones
+
+### Decisiones
+
+| Paso | Decisión | Por qué |
+|---|---|---|
+| Normalización | `neqc` desde la matriz sin normalizar, sin ComBat | El lote se trata en el modelo |
+| Modelo | `~ 0 + fase + lote + edad`, con las 7 fases del ciclo | Rango completo, con 254 gl residuales |
+| Referencia | Proliferativa media (n = 81) | Juntar las tres subfases proliferativas habría pasado sus diferencias al residuo |
+| Varianza | `eBayes(trend = TRUE)` | La varianza depende de la intensidad (`plotSA` no es plano) |
+
+### Genes diferenciales
+
+| Comparación | \|log2FC\| > 0,58 (suben / bajan) | Total | \|log2FC\| > 1 (suben / bajan) | Total |
+|---|---|---:|---|---:|
+| Secretora media frente a proliferativa media | 1254 / 1199 | 2453 | 572 / 486 | 1058 |
+| Secretora tardía frente a proliferativa media | 1470 / 1426 | 2896 | 675 / 546 | 1221 |
+| Secretora tardía frente a secretora media | 429 / 343 | 772 | 93 / 94 | 187 |
+
+El umbral principal es |log2FC| > 0,58, porque los microarrays comprimen los cambios de expresión.
+
+::: {.callout-important}
+## Control positivo y paso al test de Fisher
+- El gen más significativo entre la secretora tardía y la media es *IGFBP1*, que sube 14 veces: el contraste detecta la decidualización espontánea de la secretora tardía, ya conocida.
+- El test de Fisher (`05_fisher.qmd`) parte de `de_results_GSE234368.rds`, con un universo de 15333 genes, de los que 133 son euterios.
+:::
+
+## Información de la sesión
+
+```{r}
+#| label: session-info
+si <- sessionInfo()
+si$BLAS   <- basename(si$BLAS)      # file name only, without the local path
+si$LAPACK <- basename(si$LAPACK)
+si
+```

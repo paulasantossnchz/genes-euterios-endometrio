@@ -1,0 +1,9 @@
+contrast,direction,both,only_limma,only_cqn,r_logFC
+GSE86491,up,1257,492,116,0.959
+GSE86491,down,1165,169,304,0.959
+D3_vs_C,up,2451,801,219,0.953
+D3_vs_C,down,2550,185,682,0.953
+D8_vs_C,up,2700,521,171,0.965
+D8_vs_C,down,2602,230,449,0.965
+D8_vs_D3,up,1441,52,365,0.956
+D8_vs_D3,down,1209,168,128,0.956

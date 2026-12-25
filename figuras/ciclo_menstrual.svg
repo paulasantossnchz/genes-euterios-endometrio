@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="840" viewBox="0 0 680 420" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="680" height="420" fill="#ffffff"/>
+<style>.ts{font-size:11px;fill:#1D2D35}.th{font-size:13px;font-weight:bold;fill:#1D2D35}.w{font-size:11px;fill:#fff}</style>
+<text class="ts" x="380" y="20" text-anchor="middle">Ovulación (día 14)</text>
+<line x1="380" y1="28" x2="380" y2="236" stroke="#888" stroke-width="1" stroke-dasharray="4 4"/>
+<text class="th" x="20" y="56">Ovario</text>
+<rect x="120" y="38" width="256" height="26" rx="4" fill="#FCF3DC" stroke="#E0A526" stroke-width="0.5"/>
+<text class="ts" x="248" y="55" text-anchor="middle">Fase folicular (madura el óvulo)</text>
+<rect x="384" y="38" width="256" height="26" rx="4" fill="#E3F3F2" stroke="#2A9D96" stroke-width="0.5"/>
+<text class="ts" x="512" y="55" text-anchor="middle">Fase lútea (cuerpo lúteo)</text>
+<text class="th" x="20" y="144">Hormonas</text>
+<line x1="130" y1="100" x2="150" y2="100" stroke="#E0A526" stroke-width="2.5"/>
+<text class="ts" x="156" y="104">Estradiol</text>
+<line x1="130" y1="120" x2="150" y2="120" stroke="#08323C" stroke-width="2.5"/>
+<text class="ts" x="156" y="124">Progesterona</text>
+<path d="M120 172 C 250 168, 320 150, 355 96 C 368 80, 380 150, 400 160 C 440 165, 480 132, 515 134 C 560 138, 600 168, 640 172" fill="none" stroke="#E0A526" stroke-width="2.5"/>
+<path d="M120 178 L 380 176 C 430 172, 470 96, 525 92 C 580 92, 610 160, 640 176" fill="none" stroke="#08323C" stroke-width="2.5"/>
+<line x1="120" y1="182" x2="640" y2="182" stroke="#888" stroke-width="0.5"/>
+<text class="th" x="20" y="218">Endometrio</text>
+<rect x="120" y="198" width="74" height="32" rx="3" fill="#AA3656"/>
+<text class="w" x="157" y="218" text-anchor="middle">Menstrual</text>
+<rect x="196" y="198" width="182" height="32" rx="3" fill="#E0A526"/>
+<text class="ts" x="287" y="218" text-anchor="middle">Proliferativa</text>
+<rect x="382" y="198" width="91" height="32" rx="3" fill="#86CFCB"/>
+<text class="ts" x="427" y="218" text-anchor="middle">Temprana</text>
+<rect x="475" y="198" width="91" height="32" rx="3" fill="#2A9D96"/>
+<text class="ts" x="520" y="218" text-anchor="middle">Media</text>
+<rect x="568" y="198" width="72" height="32" rx="3" fill="#08323C"/>
+<text class="w" x="604" y="218" text-anchor="middle">Tardía</text>
+<path d="M382 240 L382 246 L640 246 L640 240" fill="none" stroke="#666" stroke-width="1"/>
+<text class="ts" x="511" y="262" text-anchor="middle">Fase secretora (tras la ovulación)</text>
+<path d="M196 240 L196 246 L378 246 L378 240" fill="none" stroke="#666" stroke-width="1"/>
+<text class="ts" x="287" y="262" text-anchor="middle">Antes de la ovulación</text>
+<path d="M480 276 L480 282 L562 282 L562 276" fill="none" stroke="#2A9D96" stroke-width="1.5"/>
+<text class="ts" x="521" y="298" text-anchor="middle">Ventana de implantación</text>
+<text class="ts" x="466" y="320" text-anchor="end">Decidualización</text>
+<polygon points="475,316 640,308 640,324" fill="#08323C"/>
+<text class="ts" x="466" y="346" text-anchor="end">Células NK uterinas</text>
+<polygon points="475,342 640,334 640,350" fill="#AA3656"/>
+<text class="ts" x="120" y="374" text-anchor="middle">día 1</text>
+<text class="ts" x="250" y="374" text-anchor="middle">7</text>
+<text class="ts" x="380" y="374" text-anchor="middle">14</text>
+<text class="ts" x="510" y="374" text-anchor="middle">21</text>
+<text class="ts" x="640" y="374" text-anchor="middle">28</text>
+<text class="ts" x="380" y="402" text-anchor="middle">Sin embarazo: el cuerpo lúteo degenera, cae la progesterona y vuelve la menstruación</text>
+</svg>

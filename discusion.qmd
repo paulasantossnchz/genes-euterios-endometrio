@@ -1,0 +1,39 @@
+# Discusión
+
+## Subida en la secretora tardía
+
+Los genes euterios suben entre la secretora media y la tardía muy por encima de lo esperado por azar, y ninguno baja. El perfil a lo largo del ciclo va en la misma línea: la ventana es una de las fases con menos euterios en su máximo. Para los 17 genes que suben, los resultados apoyan la hipótesis, con matices: encajan mejor con lo que ocurre después de la ventana que con la receptividad.
+
+El primer matiz es que este contraste no aísla la decidualización. Entre las dos fases la decidualización avanza, como confirma la subida de *IGFBP1*, pero también cambia el ambiente hormonal: si no hay embarazo, el cuerpo lúteo involuciona y la progesterona empieza a caer (Critchley et al., 2020). El segundo es que la conclusión no vale para los genes euterios en general, porque 20 de los 52 que cambian tienen su máximo en la proliferativa.
+
+Las células son solo un apoyo. Frente al control predominan los euterios que suben, pero ahí la condición está confundida con el lote de secuenciación y con el medio de cultivo. Entre los 3 y los 8 días, sin esa confusión, cambian en los dos sentidos: los euterios se regulan durante la decidualización in vitro, sin una dirección dominante.
+
+## Descenso en la ventana
+
+El descenso de los genes euterios al pasar de la proliferativa a la ventana aparece en dos estudios independientes. Una parte puede deberse al fin de la proliferación, pero no todo, porque el enriquecimiento se mantiene sin los genes de ciclo celular.
+
+Unos pocos genes, como *MMP7* y *SRPX2*, son altos en la menstrual y al inicio del ciclo, bajan en la ventana y vuelven a subir en la secretora tardía, de modo que acompañan a las fases de remodelación del tejido. Esta interpretación requiere confirmación. En el resto, los genes que bajan y los que suben son distintos, así que no parece un único programa que se apaga y se enciende.
+
+## Composición celular o regulación
+
+Es probable que parte de la subida en la secretora tardía no venga del estroma: 9 de los 17 genes están anotados como inmunitarios y 8 no se expresan lo suficiente en la línea estromal para evaluarlos. Puede deberse a la llegada de células NK uterinas, que aumentan en la secretora tardía (Bulmer et al., 1991), o a que cada célula exprese más esos genes. Las biopsias no permiten distinguir las dos posibilidades. Lo mismo vale para los genes inmunitarios que bajan al entrar en la ventana en GSE86491. Que varios formen un módulo en STRING indica que sus proteínas interactúan, no que su expresión cambie por regulación.
+
+Los seis genes que suben también in vitro (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2*) son los candidatos más claros a formar parte del programa decidual del propio estroma. Son candidatos y no genes demostrados, porque se ha estudiado una sola línea celular y su papel en la decidualización no se ha comprobado. No forman un módulo en STRING, lo que sugiere funciones diversas más que una única vía.
+
+## *HAND2* e *IL15*
+
+*HAND2*, el gen central de Marinić et al. (2021), sube al entrar en la ventana y se mantiene igual de alto en la secretora tardía. Marinić et al. (2021) describen un aumento parecido a lo largo del ciclo, con el pico en la secretora tardía, aunque con solo 27 biopsias. La subida coincide con su función conocida: desde el estroma, y bajo el control de la progesterona, frena la señalización por estrógenos y hace posible la implantación. Que siga alto después es compatible con que participe también en la decidualización.
+
+*HAND2* regula además *IL15*, una citocina que favorece la migración de las células NK. Su efecto depende del estado de la célula: en los fibroblastos sin decidualizar la frena y, según trabajos previos citados por Marinić et al. (2021), en las células deciduales la activa. En GSE234368, *IL15*, que no está entre los 149 genes, sigue el mismo patrón que *HAND2*: sube al entrar en la ventana y no cambia entre la secretora media y la tardía. Encaja con la idea de que el estroma prepare la llegada de células NK, aunque estos datos no permiten comprobarla.
+
+## Limitaciones y líneas futuras
+
+La limitación que más pesa es la composición celular. Una biopsia mezcla estroma, epitelio, vasos y leucocitos en proporciones que cambian a lo largo del ciclo.
+
+Cada estudio tiene además las suyas. En GSE86491 son solo 7 mujeres, y el sesgo de GC está en parte confundido con la fase. Las 8 muestras de GSE114296 son de una sola línea celular inmortalizada, así que sus réplicas son de cultivo y no se pueden generalizar a otras mujeres; además, los controles se cultivaron en otro medio y se secuenciaron aparte. En GSE234368 las biopsias son de pacientes con dolor pélvico, la mayoría con endometriosis, pero GEO no da este dato por muestra y no se puede ajustar. Cada mujer aporta una sola biopsia, la fase y el lote están parcialmente confundidos, y la datación histológica es imprecisa entre fases vecinas.
+
+La lista de 149 genes procede de endometrio gestante, que contiene muchas células inmunitarias, y aquí se estudia en endometrio sin embarazo.
+
+En cuanto a los métodos, el test de Fisher trata los genes como independientes, pero muchos cambian a la vez, así que la significación puede estar sobrestimada, sobre todo en el descenso en la ventana. Cada gen se asigna a la fase con la media más alta, aunque en algunos, como *HAND2*, las dos primeras casi empatan: el reparto por fases es una descripción, no un test. También lo es el análisis funcional, porque con 13-20 genes por bloque la potencia es baja.
+
+La pregunta principal que queda abierta, composición celular frente a regulación, podría resolverse con datos de célula única del endometrio a lo largo del ciclo o con una deconvolución de las biopsias, que permitirían ver en qué tipo celular y en qué fase se activa cada gen euterio.

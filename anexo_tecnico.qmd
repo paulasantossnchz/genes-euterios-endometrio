@@ -1,0 +1,480 @@
+# Anexo: detalles técnicos {#sec-anexo}
+
+## Cambios respecto a la propuesta {#sec-cambios}
+
+La pregunta, el objetivo, la hipótesis y los tres conjuntos de datos son los de la Entrega 1. Los cambios son decisiones técnicas tomadas durante el análisis (@tbl-cambios):
+
+| Entrega 1 | Análisis final | Motivo |
+|---|---|---|
+| GSE234368 descargado ya procesado de GEO | Matriz sin normalizar, normalizada con `neqc`; el lote entra en el modelo de limma | Los autores corrigieron el lote con ComBat, y fase y lote están parcialmente confundidos (@sec-metodos-234368) |
+| GSE234368: secretora media y tardía frente a proliferativa | Se añade secretora tardía frente a media; la referencia es la proliferativa media | El nuevo contraste prueba la hipótesis directamente; juntar las subfases proliferativas restaría potencia |
+| GSE114296: 3 y 8 días frente a control | Se añade 8 frente a 3 días | Es el único contraste sin lote de secuenciación ni cambio de medio |
+| GSE114296 con las etiquetas de GEO | Condición corregida en 4 muestras | Etiquetas intercambiadas en GEO (@sec-exploracion) |
+| Parejas de GSE86491 deducidas con *GSTM1* | Genotipos de SNP comunes leídos en los BAM | Un solo gen puede coincidir por azar entre mujeres distintas (@sec-genotipos) |
+| \|log2FC\| > 1 en todos los estudios | 1 en RNA-seq y 0,58 en microarrays; el otro umbral como análisis de sensibilidad | Los microarrays comprimen los cambios de expresión |
+| Fisher con Bonferroni (6 tests) | Fisher unilateral, Benjamini-Hochberg sobre 44 tests y conclusión firme solo si se mantiene en todos los análisis de sensibilidad | Más estudios y análisis de sensibilidad; hipótesis direccional |
+| - | Sensibilidad al sesgo de GC (cqn + edgeR) | Sesgo de GC detectado en la exploración, en parte confundido con la fase |
+| - | Perfil de expresión de los euterios diferenciales en las siete fases de GSE234368 | El Fisher indica qué genes cambian entre dos fases, no en qué fase se expresan, que es lo que pregunta el objetivo |
+| GO/Reactome y STRING + Cytoscape | GO por bloques de fase con universo de euterios; STRING con STRINGdb y ggraph | Con ~50 genes la ORA frente al genoma solo repetiría el sesgo inmunitario de la lista; la red se genera en el propio informe y es reproducible |
+| Entorno con pixi | Entorno con conda (`environment.yml` y `environment.lock.yml`) | Los primeros análisis se hicieron con conda, y se mantuvo para no cambiar de entorno a mitad del trabajo |
+
+: Cambios respecto a la propuesta de la Entrega 1. {#tbl-cambios}
+
+Los resultados preliminares de la Entrega 1 cambian ligeramente con el procesado definitivo (por ejemplo, ventana frente a proliferativa, genes que bajan: OR 3,06 → 3,00), sin que cambien las conclusiones.
+
+## Datos de partida {#sec-anexo-datos}
+
+- **GSE86491:** el BioProject tiene 40 runs y solo se usan los 14 de las muestras indicadas.
+- **GSE114296:** dos muestras (GSM3138937 y GSM3138938) tienen dos runs cada una, que se juntan al procesar.
+- **GSE234368:** de GEO se descargan con GEOquery los metadatos (fase del ciclo, lote y edad) y la matriz sin normalizar (`GSE234368_matrix_non-normalized.txt.gz`), con la señal y la p de detección de cada sonda. El motivo de no usar la matriz procesada está en la @sec-anexo-micro.
+
+## Procesado de las lecturas {#sec-anexo-procesado}
+
+La @tbl-versiones-nfcore recoge las versiones usadas en el procesado.
+
+| Componente | Versión |
+|---|---|
+| Servidor | masterbio (Ubuntu 24.04, 16 núcleos, 125 GB de RAM) |
+| Nextflow | 26.10.4 |
+| nf-core/fetchngs | 1.13.0 |
+| nf-core/rnaseq | 3.27.0 |
+| Referencia | GENCODE 50 (Ensembl 116), GRCh38, primary assembly, anotación *comprehensive* |
+
+: Versiones del servidor, de Nextflow, de los pipelines de nf-core y de la referencia. {#tbl-versiones-nfcore}
+
+Las herramientas que ejecuta nf-core/rnaseq y cuyos resultados se usan en este trabajo están en la @tbl-versiones-herramientas, con las versiones que recoge el informe de MultiQC.
+
+| Herramienta | Versión | Uso |
+|---|---|---|
+| FastQC | 0.12.1 | Calidad de las lecturas |
+| Trim Galore | 2.3.0 | Recorte de adaptadores y bases de baja calidad |
+| STAR | 2.7.11b | Alineamiento |
+| Salmon | 2.7.0 | Cuantificación |
+| tximeta | 1.20.1 | Resumen de los conteos por gen |
+| samtools | 1.24 | Manejo de los BAM e *idxstats* |
+| Picard | 3.5.0 | Duplicados |
+| dupRadar | 1.38.0 | Duplicación según la expresión |
+| Qualimap | 2.3 | Distribución de las lecturas y sesgo 5'-3' |
+| RSeQC | 5.0.4 | Hebra de la librería |
+| featureCounts (subread) | 2.1.1 | Biotipos |
+
+: Versiones de las herramientas de nf-core/rnaseq. {#tbl-versiones-herramientas}
+
+Como es un servidor compartido, se limitaron los recursos a 8 CPUs y 60 GB de memoria con un archivo `limites.config`:
+
+```groovy
+process {
+    resourceLimits = [ cpus: 8, memory: 60.GB, time: 240.h ]
+}
+executor {
+    cpus   = 8
+    memory = '60 GB'
+}
+```
+
+Primero se descargó de ENA el listado de runs de cada BioProject, se filtraron las 14 muestras de GSE86491 y se juntaron con los runs de GSE114296 en `ids.csv` (24 SRR):
+
+```bash
+for P in PRJNA342633 PRJNA470821; do
+  curl -s "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=${P}&result=read_run&fields=run_accession,experiment_accession,sample_alias,library_layout,read_count&format=tsv" > ${P}_runs.tsv
+done
+
+seq 2304489 2304502 | sed 's/^/GSM/' > gsm_GSE86491.txt
+awk -F'\t' 'NR==FNR{g[$1]; next} FNR>1 && ($3 in g){print $1}' \
+    gsm_GSE86491.txt PRJNA342633_runs.tsv > ids_86491.txt
+tail -n +2 PRJNA470821_runs.tsv | cut -f1 > ids_114296.txt
+cat ids_86491.txt ids_114296.txt > ids.csv
+wc -l ids.csv      # 24
+```
+
+Después se bajaron el genoma y la anotación. Se comprobó que el FASTA y el GTF usan los mismos nombres de cromosoma (`chr1`, `chr2`…) y que el GTF contiene 78941 genes.
+
+```bash
+REL=50
+BASE=https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_${REL}
+wget ${BASE}/GRCh38.primary_assembly.genome.fa.gz
+wget ${BASE}/gencode.v${REL}.primary_assembly.annotation.gtf.gz
+gunzip *.gz
+```
+
+Las lecturas se descargaron con nf-core/fetchngs, en segundo plano para que siga corriendo aunque se cierre la terminal. El pipeline genera los FASTQ y el samplesheet para nf-core/rnaseq:
+
+```bash
+setsid nohup nextflow run nf-core/fetchngs -r 1.13.0 -profile conda \
+  --input ids.csv --outdir fetchngs_out --nf_core_pipeline rnaseq \
+  -c limites.config -ansi-log false \
+  > fetchngs.log 2>&1 < /dev/null &
+```
+
+Para nf-core/rnaseq, del samplesheet de fetchngs se conservan las cuatro columnas que necesita rnaseq (`sample`, `fastq_1`, `fastq_2`, `strandedness`); rnaseq junta las runs de una misma muestra. Los parámetros se pasan en un YAML, porque `--gencode` por línea de comandos daba un error de validación de tipos con esta combinación de versiones:
+
+```bash
+cut -d, -f1-4 fetchngs_out/samplesheet/samplesheet.csv > samplesheet_rnaseq.csv
+```
+
+```yaml
+input: samplesheet_rnaseq.csv
+outdir: rnaseq_out
+fasta: ref/GRCh38.primary_assembly.genome.fa
+gtf: ref/gencode.v50.primary_assembly.annotation.gtf
+gencode: true
+```
+
+```bash
+setsid nohup nextflow run nf-core/rnaseq -r 3.27.0 -profile conda \
+  -params-file params_rnaseq.yaml \
+  -c limites.config -ansi-log false \
+  > rnaseq.log 2>&1 < /dev/null &
+```
+
+Las muestras se identifican por su número de experimento de SRA (`SRX...`) y la tabla `samples.csv` las relaciona con los GSM.
+
+Antes de lanzarlo todo se probó la instalación con el perfil de prueba (`-profile test,conda`, 47 min). La ejecución real falló al final en un paso opcional de control de calidad (`DESEQ2_QC_BAM_SALMON`) por un entorno de conda incompleto de una prueba anterior; se apartó esa carpeta y se reanudó con `-resume`, que reaprovecha los pasos ya terminados. En total, nf-core/rnaseq necesitó unas 57 h de tiempo real con 8 CPUs (@tbl-ejecucion).
+
+| Ejecución | Inicio | Duración | Estado |
+|---|---|---|---|
+| nf-core/fetchngs | 3 nov 2026, 12:24 | 2 h 55 min | OK |
+| nf-core/rnaseq | 3 nov 2026, 19:16 | 1 d 19 h 58 min | ERR (`DESEQ2_QC_BAM_SALMON`) |
+| nf-core/rnaseq con `-resume` | 5 nov 2026, 16:09 | 13 h 28 min | OK |
+
+: Ejecuciones de nf-core en el servidor (fechas, duración y estado). {#tbl-ejecucion}
+
+La hebra de la librería se infirió automáticamente con Salmon y se comprobó con RSeQC.
+
+El R del servidor solo dispone de limma y edgeR, así que el análisis estadístico se hace en un ordenador personal. Se copia el `SummarizedExperiment` con los conteos por gen y se crea el entorno de conda:
+
+```bash
+scp usuario@servidor:~/endometrio_rnaseq/rnaseq_out/star_salmon/salmon.merged.gene.SummarizedExperiment.rds data/
+conda config --set channel_priority strict
+conda env create -f environment.yml
+conda activate endometrio
+conda env export --no-builds > environment.lock.yml   # versiones exactas instaladas
+```
+
+## Control de calidad {#sec-anexo-qc}
+
+La @tbl-qc-metricas describe las métricas revisadas en MultiQC.
+
+| Métrica | Herramienta | Qué indica |
+|---|---|---|
+| Lecturas tras el recorte | FastQC, Trim Galore | Profundidad de secuenciación |
+| Mapeo único y múltiple | STAR | Lecturas que alinean en un solo lugar del genoma o en varios |
+| Lecturas exónicas, intrónicas e intergénicas | Qualimap | Tipo de RNA capturado |
+| Sesgo 5'-3' | Qualimap | Integridad del RNA |
+| Duplicación | Picard MarkDuplicates, dupRadar | Si las lecturas repetidas vienen de genes muy expresados o de una librería poco compleja |
+| Contenido en GC | FastQC | Composición de las lecturas |
+| Hebra de la librería (*strandedness*) | Salmon, RSeQC `infer_experiment` | Si se conserva la hebra de la que procede cada transcrito |
+| Biotipos | featureCounts | Lecturas en genes codificantes, lncRNA, rRNA mitocondrial, etc. |
+| Lecturas en los cromosomas X e Y | samtools idxstats | Coherencia del sexo de las muestras |
+| Porcentaje mapeado | Salmon | Lecturas recibidas que se asignan a transcritos |
+
+: Métricas de control de calidad, herramienta que las calcula y qué indica cada una. {#tbl-qc-metricas}
+
+### Resultados del control de calidad
+
+Ninguna muestra presenta problemas que justifiquen excluirla. La @tbl-qc resume las métricas principales por estudio (valores mínimo y máximo entre muestras).
+
+| Métrica | GSE86491 (biopsias, n = 14) | GSE114296 (ESF, n = 8) |
+|---|---|---|
+| Lecturas que entran en STAR | 34,5-40,4 M parejas | 31,7-50,9 M lecturas |
+| Mapeo único (STAR) | 86,4-94,2 % | 89,9-92,3 % |
+| Lecturas exónicas / intrónicas / intergénicas | ≈ 39 / 59 / 2 % | ≈ 96 / 4 / 0,5 % |
+| rRNA mitocondrial (sobre lecturas asignadas) | 18-26 % | 0,1-0,5 % |
+| Duplicación (Picard) | 26-58 % | 67-78 % |
+| Ordenada en el origen de dupRadar | 0,07-0,52 | 0,014-0,09 |
+| Contenido en GC | 40-43 % | 44-48 % |
+| Sesgo 5'-3' (Qualimap) | 1,03-1,11 | 0,96-1,00 |
+| Porcentaje mapeado (Salmon) | 96,3-97,3 % | 99,1-99,6 % |
+| Relación de lecturas Y/X | 1,6-2,5 % | 3,1-4,9 % |
+
+: Resumen del control de calidad (MultiQC). {#tbl-qc}
+
+Las librerías de los dos estudios son distintas. GSE86491 es RNA total con depleción de rRNA (kit TruSeq Stranded Total RNA de Illumina, según GEO): conserva el pre-mRNA, y por eso más de la mitad de las lecturas cae en intrones, y la depleción elimina bien el rRNA citoplasmático pero deja el mitocondrial. Esto último no debería sesgar la comparación entre fases, porque todas las biopsias comparten protocolo. El contenido en GC es menor que en GSE114296, coherente con que los intrones sean más pobres en GC que los exones. GSE114296 tiene el perfil de una selección de RNA poliadenilado, con casi todas las lecturas en exones.
+
+Como Salmon cuantifica sobre el transcriptoma, gran parte de las lecturas intrónicas no llega a los conteos, y la profundidad útil de GSE86491 es unas tres veces menor. Su porcentaje mapeado es alto porque Salmon solo recibe las lecturas que STAR ya ha proyectado sobre los transcritos.
+
+La duplicación es alta en GSE114296, pero la ordenada de dupRadar es muy baja: se debe a genes muy expresados, no a librerías poco complejas. El sesgo 5'-3' es cercano a 1 en todas las muestras, sin indicios de degradación, y las 22 son de hebra inversa según Salmon y RSeQC. La relación de lecturas Y/X es baja en todas, compatible con muestras de mujer; no es cero porque hay regiones del Y casi idénticas a regiones del X.
+
+Tres biopsias destacan, aunque se mantienen en el análisis. SRX2141401 (TissueSample_07) tiene la mayor ordenada de dupRadar, con una librería algo menos compleja. SRX2141398 (TissueSample_04) y SRX2141399 (TissueSample_05) tienen el mapeo único más bajo y el múltiple más alto (11,9 y 9,9 %), pero la diferencia es moderada y Salmon reparte esas lecturas entre los transcritos compatibles.
+
+El recorte elimina menos del 1 % de las lecturas declaradas en SRA. Las dos muestras decidualizadas 8 días, con dos runs cada una, entran en STAR con la suma de ambas, así que el pipeline las unió correctamente.
+
+## Identidad de las muestras {#sec-anexo-genotipos}
+
+GEO no indica qué biopsias de GSE86491 proceden de la misma mujer, y el diseño pareado lo necesita. Para averiguarlo se compararon los genotipos de las muestras en SNP comunes, leídos en las propias lecturas de RNA-seq. Las 8 muestras de GSE114296 se incluyeron para comprobar que todas proceden de la misma línea celular.
+
+Los sitios salen de la lista `sites.hg38.rna.vcf.gz` de somalier v0.3.7 (https://github.com/brentp/somalier): SNP comunes en la población y situados en genes que suelen expresarse según GTEx. Con `bcftools norm --check-ref e` se comprobó que los 17266 sitios usan los mismos nombres de cromosoma que el FASTA de GENCODE y que su alelo de referencia coincide con él. Se quitaron los cromosomas X e Y: T-HESC es una línea clonal con el mismo X inactivado en todas las células, de modo que los heterocigotos del X parecerían homocigotos. Quedaron 16469 sitios.
+
+Los genotipos se llamaron con bcftools 1.19 sobre los 22 BAM a la vez, solo con lecturas de alineamiento único (MAPQ ≥ 50; STAR asigna 255 a las únicas) y sin duplicados. El límite fue de 1000 lecturas por posición, para no recortar la profundidad en los genes muy expresados, y la llamada fue conjunta (`bcftools call -m`).
+
+Después se conservaron los sitios cuyos alelos coincidían con los de la lista (13957), lo que descarta alelos inesperados por errores, parálogos o edición del RNA (con `bcftools isec`, porque `bcftools call -C alleles` terminaba con un error interno en esta versión). Los genotipos con menos de 10 lecturas se dejaron como ausentes: con pocas lecturas, un heterocigoto puede parecer homocigoto por azar (con 3 lecturas, en el 25 % de los casos).
+
+Por último, `bcftools gtcheck` calcula, para cada pareja de muestras, el porcentaje de genotipos discordantes entre los sitios con genotipo en ambas.
+
+```bash
+bcftools view -t ^chrX,chrY sites.hg38.rna.vcf.gz -Oz -o sites.autosomas.vcf.gz
+bcftools mpileup -f GRCh38.primary_assembly.genome.fa -R sites.autosomas.vcf.gz -b bams.txt \
+    -q 50 -d 1000 -a FORMAT/AD,FORMAT/DP -Ob -o pileup.bcf
+bcftools call -m pileup.bcf -Ob -o calls.bcf
+bcftools isec -c none -n=2 -w1 calls.bcf sites.autosomas.vcf.gz -Ob -o calls.lista.bcf
+bcftools filter -S . -e "FMT/DP<10" calls.lista.bcf -Ob -o calls.dp10.bcf
+bcftools gtcheck -E 0 -u GT,GT calls.dp10.bcf > gtcheck_E0.txt
+```
+
+## Exploración de los conteos {#sec-anexo-exploracion}
+
+La matriz tiene los 78941 genes de GENCODE 50 y las 22 muestras, correctamente unidas a sus metadatos. Tras filtrar con `filterByExpr` se conservan 17750 genes en GSE86491 y 17591 en GSE114296. No se excluye ninguna muestra. Solo T13 se marca como atípica, porque su librería es pequeña para su estudio, y se explica porque es la más intrónica (63,8 %).
+
+Las 22 muestras son de mujer: *XIST* se expresa en todas y los genes del cromosoma Y (*RPS4Y1*, *DDX3Y*, *UTY*, *KDM5D*, *EIF1AY*, *USP9Y*) no.
+
+Las biopsias se toman por vía transcervical y pueden arrastrar microbiota o células del cérvix y la vagina. La microbiota no entra en los conteos, porque sus lecturas no se alinean con el genoma humano (en GSE86491 STAR deja sin alinear solo entre el 1,1 y el 2,3 % de las lecturas, y no todas serían bacterianas). Las células del epitelio escamoso sí entrarían, pero ninguna biopsia expresa sus marcadores (*KRT13*, *KRT4*, *SPRR3*, *CRNN*).
+
+### GSE86491
+
+La fase del ciclo es la principal fuente de variación. El primer componente principal (62,8 % de la varianza) separa perfectamente las biopsias proliferativas de las de la ventana de implantación, y ninguna métrica técnica lo explica más que en una parte pequeña. La donante explica componentes menores (PC3-PC7), una variación entre mujeres que el diseño pareado quita del error.
+
+Los genotipos (@sec-genotipos) confirman que las biopsias consecutivas proceden de la misma mujer (T01-T02, T03-T04… T13-T14; donantes D1 a D7), con una biopsia de cada fase por donante.
+
+### GSE114296
+
+**En GEO están intercambiadas las condiciones de cuatro muestras.** ESF_1 y ESF_2 (GSM3138931 y GSM3138932) son en realidad decidualizadas 3 días, y DSC3days_1 y DSC3days_2 (GSM3138934 y GSM3138935), controles. Lo demuestran los marcadores de decidualización (*FOXO1*, *IGFBP1* y *PRL*, prácticamente apagados en los controles reales e inducidos en las decidualizadas) y la correlación con los CPM por muestra que publicaron los autores en su tabla suplementaria S1. Con las etiquetas corregidas, la decidualización es la principal fuente de variación (85,9 % de la varianza) y el segundo componente separa los 3 días de los 8. Los genotipos confirman que las 8 muestras son de la misma línea celular, y todas expresan *TERT*, como corresponde a la línea inmortalizada T-HESC.
+
+Según las cabeceras de los FASTQ, los tres controles se secuenciaron juntos en una celda de flujo y un secuenciador distintos de los de las decidualizadas. El lote de secuenciación coincide así con la condición control y no puede corregirse en el modelo.
+
+## Genes euterios {#sec-anexo-genes}
+
+Los 149 genes proceden de la *Figure 1-source data 3* de Marinić et al. (2021): «Genes (HUGO gene names) that unambiguously evolved endometrial expression in the Eutherian stem-lineage (\"Recruited Genes\")». El archivo (`elife-61257-fig1-data3.xlsx`) se descarga de https://pmc.ncbi.nlm.nih.gov/articles/PMC7943190/. Contiene 149 símbolos HGNC únicos.
+
+Como varios símbolos han cambiado de nombre desde 2021, se convierten a identificadores de Ensembl con `org.Hs.eg.db`: primero por símbolo oficial y, solo para los que fallan, por alias (mapear todo por alias produce colisiones). Por símbolo oficial se mapearon 144, que conservan el mismo nombre en GENCODE 50, y por alias, los cinco de la @tbl-alias. Con los comandos de abajo se comprobó que los 149 identificadores (`mapeo_149.csv`) existen en GENCODE 50, una vez quitado el sufijo de versión, y que los cinco alias corresponden a los genes esperados.
+
+| Símbolo en Marinić et al. (2021) | Ensembl | Nombre en GENCODE 50 |
+|---|---|---|
+| *DFNA5* | ENSG00000105928 | *GSDME* |
+| *FAM109B* | ENSG00000177096 | *PHETA2* |
+| *FAM26E* | ENSG00000178033 | *CALHM5* |
+| *FYB* | ENSG00000082074 | *FYB1* |
+| *SEPT1* | ENSG00000180096 | *SEPTIN1* |
+
+: Genes euterios mapeados a Ensembl por alias y su nombre en GENCODE 50. {#tbl-alias}
+
+```bash
+# every Ensembl id of mapeo_149.csv exists in GENCODE 50 (no output = OK)
+awk -F'\t' '$3=="gene"' ref/gencode.v50.primary_assembly.annotation.gtf \
+  | sed -E 's/.*gene_id "([^"]+)".*gene_name "([^"]+)".*/\1\t\2/' > ref/gene_id_name.tsv
+cut -f1 ref/gene_id_name.tsv | sed 's/\..*//' | sort -u > ref/ids_gtf_sin_version.txt
+awk -F, 'NR==FNR{g[$1]; next} !($2 in g)' ref/ids_gtf_sin_version.txt \
+  <(tail -n +2 data/mapeo_149.csv | tr -d '"')
+
+# gene_name of the five genes mapped by alias
+for id in ENSG00000105928 ENSG00000177096 ENSG00000178033 ENSG00000082074 ENSG00000180096; do
+  zgrep -m1 -P "\tgene\t.*gene_id \"${id}\." ref/*.gtf* | grep -o 'gene_name "[^"]*"' | sed "s/^/$id  /"
+done
+```
+
+## Análisis estadístico {#sec-anexo-estadistica}
+
+El análisis se hace en R, a partir del `SummarizedExperiment` de nf-core/rnaseq y de las tablas de MultiQC. Las versiones del entorno de conda están en la @tbl-versiones.
+
+| Componente | Versión |
+|---|---|
+| R | 4.5.3 |
+| Bioconductor | 3.22 |
+| limma · edgeR · DESeq2 · cqn | 3.66.0 · 4.8.2 · 1.50.2 · 1.56.0 |
+| GEOquery · illuminaHumanv4.db · AnnotationDbi · org.Hs.eg.db | 2.78.0 · 1.26.0 · 1.72.0 · 3.22.0 |
+| SummarizedExperiment · Biostrings | 1.40.0 · 2.78.0 |
+| clusterProfiler · STRINGdb | 4.18.4 · 2.22.0 |
+| tidyverse · ggrepel · igraph · ggraph · readxl · here | 2.0.0 · 0.9.8 · 2.3.4 · 2.2.2 · 1.6.0 · 1.0.2 |
+| Quarto (render) · knitr | 1.9.30 · 1.52 |
+
+: Versiones del entorno de análisis (`environment.lock.yml`). {#tbl-versiones}
+
+### Exploración y sesgo de GC
+
+El código está en `analysis/02_exploracion.qmd`.
+
+- Los genes poco expresados se filtran con `edgeR::filterByExpr()`, con la condición como grupo, y se normaliza con TMM (Robinson y Oshlack, 2010) en edgeR (Robinson et al., 2010). El filtro es el mismo en la expresión diferencial.
+- Se marcan como atípicas las muestras que tienen el tamaño de librería (log10) o los genes detectados más de 3 MAD por debajo de la mediana de su estudio.
+- El sexo y la presencia de epitelio escamoso se comprueban con marcadores; el sexo, sobre la matriz sin filtrar.
+- La PCA se hace por estudio, con los 500 genes más variables tras la transformación VST (DESeq2, Love et al., 2014; `blind = TRUE`). Para cada componente se calcula el R² ajustado de cada variable (condición, donante y métricas técnicas), que penaliza las variables con muchos niveles.
+- La *preferencia de GC* de cada muestra es la correlación de Spearman entre el GC de cada gen y su expresión centrada (log2 CPM menos la media del gen en el estudio). El GC de cada gen se calcula con las secuencias de sus transcritos (FASTA de GENCODE 50 y tabla `tx2gene` de nf-core). Si la preferencia varía entre muestras y sigue al GC de la librería, es compatible con un sesgo técnico (Risso et al., 2011; Benjamini y Speed, 2012).
+- La corrección con cqn (*conditional quantile normalization*; Hansen et al., 2012) ajusta en cada muestra la relación de la expresión con el GC y con la longitud de los genes y la iguala entre muestras. Se usa la longitud efectiva media de Salmon y el tamaño de librería como factor de tamaño; los genes sin GC calculado se excluyen. Devuelve una expresión corregida (log2) y un *offset* gen × muestra para los modelos de edgeR.
+
+### Expresión diferencial
+
+El código está en `analysis/03_expresion_diferencial.qmd` y `analysis/04_GSE234368.qmd`. Los dos estudios de RNA-seq se analizan con limma-voom (Ritchie et al., 2015; Law et al., 2014), y los microarrays, con limma sobre las intensidades log2, sin voom ni TMM, que son específicos de los conteos.
+
+- **GSE86491:** diseño pareado, `~ donor + fase`.
+- **GSE114296:** `~ 0 + condición` (una media por grupo), con tres contrastes: 3 días frente a control, 8 días frente a control y 8 días frente a 3 días. El último es el más fiable, porque las muestras de 3 y de 8 días comparten secuenciador y medio de cultivo, y los controles no.
+- **GSE234368:** `~ 0 + fase + lote + edad`, con las siete fases histológicas como niveles, y `eBayes(trend = TRUE)`, porque la varianza depende de la intensidad. Los contrastes son secretora media frente a proliferativa media, secretora tardía frente a proliferativa media y secretora tardía frente a secretora media, el que prueba la hipótesis. La referencia no son las tres subfases proliferativas juntas, porque juntar grupos que difieren pasaría su diferencia a la varianza residual y restaría potencia.
+
+Son diferencialmente expresados (DEG) los genes con FDR < 0,05 y |log2FC| > 1 en RNA-seq, o |log2FC| > 0,58 (1,5 veces) en los microarrays. En cada estudio se usa el otro umbral como análisis de sensibilidad (el motivo de los dos umbrales, en la @sec-anexo-deg).
+
+Como análisis de sensibilidad al sesgo de GC, se repite la expresión diferencial de RNA-seq con edgeR (modelo *quasi-likelihood*, `glmQLFit`; Chen et al., 2025) usando el offset de cqn, reescalado con `scaleOffset()` y sin TMM encima.
+
+### Test de Fisher
+
+El código está en `analysis/05_fisher.qmd`.
+
+- Para cada estudio, contraste, análisis, umbral y sentido se hace una tabla 2×2: euterio (sí/no) × DEG en ese sentido (sí/no). Los que suben y los que bajan se prueban por separado porque la hipótesis es direccional; los genes que cambian en el sentido contrario cuentan como no DEG.
+- El universo son los genes analizados en cada estudio (17750 en GSE86491, 17591 en GSE114296 y 15333 en GSE234368), no todo el genoma. Un gen eliminado por el filtro de expresión no pudo salir diferencial, y si se incluyera aumentaría artificialmente el enriquecimiento.
+- El test es unilateral (`alternative = "greater"`) porque la hipótesis es de enriquecimiento, y el sentido contrario ya lo evalúa la otra tabla. El odds ratio (estimador de máxima verosimilitud condicional de `fisher.test`) se da con su intervalo de confianza bilateral del 95 %, junto con los euterios DEG observados y los esperados por azar (euterios × DEG / universo).
+- Las comparaciones múltiples se corrigen con Benjamini-Hochberg sobre los 44 tests (11 combinaciones de estudio, contraste y análisis × 2 umbrales × 2 sentidos); significativo si FDR < 0,05.
+- Cada test se repite con el otro umbral de log2FC y, en RNA-seq, también con las tablas de edgeR con cqn. Una conclusión solo se considera firme si se mantiene en todos los análisis.
+- Para comprobar si el descenso de los euterios en la ventana se debe solo al fin de la proliferación, se repite el test quitando del universo los genes anotados en GO:0007049 (*cell cycle* y sus términos hijos; `org.Hs.eg.db`). Los euterios inmunitarios se identifican de la misma forma, con GO:0002376 (*immune system process*).
+
+### Perfil en el ciclo, función y red
+
+Para cada uno de los 52 euterios diferenciales en algún contraste de GSE234368 se toma su expresión media en las siete fases (coeficientes de fase del modelo de limma, ya ajustados por lote y edad), se pasa a z-score dentro de cada gen y se asigna la fase de máxima expresión.
+
+Según esa fase, los genes se agrupan en tres bloques (proliferativa, secretora y menstrual), y en cada uno se hace un análisis de sobrerrepresentación de Gene Ontology (procesos biológicos) con `clusterProfiler::compareCluster()` (Yu et al., 2012) (`enrichGO`, Benjamini-Hochberg). El universo son los 133 euterios medidos en el array y no el genoma: la lista procede de un conjunto ya enriquecido en funciones inmunitarias (Marinić et al., 2021), y frente al genoma solo se recuperaría ese enriquecimiento. Con 13-20 genes por bloque la potencia es baja, así que el resultado se usa como descripción. No se hizo el análisis con Reactome, que anota menos genes que GO.
+
+La red de interacción proteína-proteína de los 52 genes se obtiene de STRING v12.0 (Szklarczyk et al., 2023; paquete STRINGdb; confianza combinada ≥ 0,4, sin interactores añadidos) y se dibuja con igraph y ggraph. El color indica la fase de máximo; en el de la ventana se incluye también la secretora temprana. El código está en `analysis/06_funcional.qmd`.
+
+## Microarrays de GSE234368 {#sec-anexo-micro}
+
+### Preprocesado
+
+No se usa la matriz procesada de GEO. Según GEO, los autores normalizaron con lumi (corrección de fondo y *robust spline normalization*) y quitaron el efecto de lote con ComBat. Los lotes 6.1 y 6.2 (nombres que les dieron los autores en GEO) son casi todo biopsias secretoras, así que el lote y la fase van en parte juntos. Si al corregir el lote no se tuvo en cuenta la fase, se podría haber quitado también parte de la diferencia entre fases, y el artículo no explica cómo se hizo. Por eso se parte de la matriz sin normalizar y el lote entra en el modelo, como se recomienda cuando el lote y los grupos están desequilibrados (Nygaard et al., 2016).
+
+Los pasos, con el código en `analysis/04_GSE234368.qmd`, son:
+
+1. Emparejar las columnas de la matriz, que llevan un código interno de los autores, con el título de cada muestra en GEO. Se hace por identificador, no por posición.
+2. Normalizar con `limma::neqc()`: corrección de fondo *normexp* (el fondo se estima a partir de las p de detección, porque la matriz no trae sondas de control negativo), *offset* de 16, log2 y normalización por cuantiles. Es el equivalente para Illumina de RMA.
+3. Conservar las sondas detectadas (p < 0,05) en al menos 33 arrays, el tamaño de la secretora tardía, que es el grupo más pequeño de los contrastes. El umbral del artículo (20 % de los arrays) eliminaría genes que se expresan solo en esa fase.
+4. Pasar de sonda a Ensembl y símbolo con `illuminaHumanv4.db` y `AnnotationDbi::select()`. Se quitan las sondas sin gen; si una sonda apunta a varios genes se conserva el primero, y si un gen tiene varias sondas, la primera. El criterio no depende de las fases ni de los resultados, así que no sesga el análisis.
+5. Explorar con boxplot y densidad antes y después de normalizar, y con una PCA de las 500 sondas más variables, coloreada por fase y por lote.
+
+### Exploración
+
+El estudio usa una sola plataforma (GPL10558, Illumina HumanHT-12 v4), con 47230 sondas y 290 biopsias. Hay 268 con fase histológica: 106 proliferativas (5 tempranas, 81 medias y 20 tardías), 51 secretoras tempranas, 66 medias, 33 tardías y 12 menstruales. Las otras 22 no tenían tejido suficiente para el informe histológico y se excluyen de los contrastes. Los metadatos incluyen el lote y la edad, pero no la endometriosis.
+
+Los siete lotes tienen biopsias proliferativas y secretoras tardías, así que el lote se puede estimar en el modelo, pero el 6.1 y el 6.2 son casi todo secretoras (en el 6.1 hay 2 proliferativas frente a 31 secretoras).
+
+Tras normalizar con `neqc` se conservan 27559 sondas detectadas, algo más de la mitad. En la PCA el ciclo es la principal fuente de variación: los dos primeros componentes (40,2 % y 21,9 %) disponen las biopsias en un anillo que sigue el orden del ciclo. Las fases vecinas se solapan (proliferativa tardía con secretora temprana, secretora media con tardía), y ningún lote forma una nube propia.
+
+La mayoría de las sondas tiene gen de Ensembl. Con una sonda por gen quedan 15333 genes, que son el universo de este estudio, y entre ellos están 133 de los 149 euterios.
+
+## Expresión diferencial {#sec-anexo-deg}
+
+### GSE86491
+
+**Entre las dos fases cambian 3083 genes**: 1749 suben y 1334 bajan en la ventana. Entre los más significativos que suben están *SLC30A2*, *MEDAG*, *CRISP3* y *ZBTB16*, este último inducido por progesterona y característico de la fase secretora; entre los que bajan, *SLC5A3*, *CCN4* y *HMGA2*.
+
+### GSE234368
+
+El modelo tiene 268 biopsias y 14 coeficientes (7 fases, 6 de lote y la edad). El diseño es de rango completo, así que la fase y el lote se pueden estimar por separado aunque estén parcialmente confundidos, y quedan 254 grados de libertad residuales. La @tbl-deg234 recoge los genes diferenciales.
+
+| Contraste | log2FC > 0,58 en valor absoluto (↑ / ↓) | Total | log2FC > 1 en valor absoluto (↑ / ↓) | Total |
+|---|---|---|---|---|
+| Secretora media frente a proliferativa media | 1254 / 1199 | 2453 | 572 / 486 | 1058 |
+| Secretora tardía frente a proliferativa media | 1470 / 1426 | 2896 | 675 / 546 | 1221 |
+| Secretora tardía frente a secretora media | 429 / 343 | 772 | 93 / 94 | 187 |
+
+: Genes diferencialmente expresados en GSE234368 (limma, FDR < 0,05). {#tbl-deg234}
+
+En microarrays se usa a menudo |FC| > 1,5 en lugar de 2, porque la corrección de fondo y la saturación de las sondas comprimen los log2FC respecto al RNA-seq. Combinar un umbral de FC con un corte de p poco estricto da además listas más reproducibles (datos del proyecto MAQC; Shi et al., 2008). Con tantos arrays, cambios de apenas 1,3 veces salen muy significativos, así que es el umbral de FC el que selecciona los DEG. También afecta a la potencia del Fisher en el contraste entre la secretora tardía y la media: con |log2FC| > 1 solo se esperarían 1,6 genes euterios entre los DEG por azar, y con 0,58, 6,7. Este cálculo usa recuentos ya obtenidos, así que no vale como justificación a priori; por eso el test se repite con los dos umbrales.
+
+La secretora tardía frente a la media es el contraste con menos cambios, de 3 a 6 veces menos DEG que frente a la proliferativa, y con efectos más pequeños. Su gen más significativo es *IGFBP1*, marcador de decidualización, que sube unas 14 veces y sirve de control positivo.
+
+### GSE114296
+
+La @tbl-deg114 resume los genes diferenciales de cada contraste.
+
+| Contraste | Suben | Bajan | Total |
+|---|---|---|---|
+| 3 días frente a control | 3252 | 2735 | 5987 |
+| 8 días frente a control | 3221 | 2832 | 6053 |
+| 8 días frente a 3 días | 1493 | 1377 | 2870 |
+
+: Genes diferencialmente expresados en GSE114296 (limma-voom, FDR < 0,05 y |log2FC| > 1). {#tbl-deg114}
+
+Frente al control, los genes que más suben son *PAPPA*, *DCN*, *IL1R1* e *IGF2*. Entre los 8 y los 3 días suben *PRL*, marcador clásico de la decidualización (Gellersen y Brosens, 2014), *IGF2* y *BMP2*.
+
+Frente al control hay casi el doble de DEG que en las biopsias de GSE86491, pero eso no indica más cambios biológicos. Una línea celular de un único individuo varía mucho menos que las biopsias de mujeres distintas, las librerías son más profundas y el efecto incluye el lote de secuenciación y el medio. Por eso los estudios se comparan por el enriquecimiento de los 149 genes y no por el número de DEG.
+
+## Sesgo de GC {#sec-anexo-gc}
+
+### En los conteos
+
+Hay un sesgo de GC en los dos estudios: la preferencia de GC de cada muestra sigue casi exactamente al GC de su librería (Spearman de 0,9 en ambos). Este tipo de sesgo suele venir de la preparación de la librería, y en GSE114296 lo apoya que todas las muestras son de la misma línea celular. En GSE86491 las cuatro biopsias con menos GC (T03, T07, T11 y T13), las únicas con preferencia claramente negativa, son proliferativas, así que el sesgo está en parte confundido con la fase y no puede descartarse que una parte sea biológica. Por eso la corrección con cqn se usa solo como análisis de sensibilidad. Tras cqn la preferencia de GC queda prácticamente en 0 en todas las muestras, y la condición sigue explicando PC1 en los dos estudios.
+
+### En la expresión diferencial
+
+En GSE86491 el log2FC se correlaciona con el GC de cada gen (Spearman 0,30): las biopsias proliferativas, con menor GC de librería, infrarrepresentan los genes ricos en GC, y estos parecen subir en la ventana. En GSE114296 la relación es débil frente al control y nula entre los 8 y los 3 días. Con edgeR y el offset de cqn desaparece en los cuatro contrastes (Spearman entre -0,036 y 0,013).
+
+Las listas de DEG cambian en parte (se mantiene entre el 72 y el 97 % de los DEG de limma-voom), pero el log2FC de los dos análisis es casi el mismo, con correlaciones por encima de 0,95, y las diferencias se deben a la normalización y no al método (@tbl-cqn).
+
+| Contraste | limma-voom TMM (↑ / ↓) | edgeR cqn (↑ / ↓) | DEG de limma-voom que se mantienen con cqn (↑ / ↓) | Correlación del log2FC (limma TMM vs. edgeR cqn) |
+|---|---|---|---|---|
+| GSE86491 | 1749 / 1334 | 1373 / 1469 | 72 % / 87 % | 0,959 |
+| 3 días frente a control | 3252 / 2735 | 2670 / 3232 | 75 % / 93 % | 0,953 |
+| 8 días frente a control | 3221 / 2832 | 2871 / 3051 | 84 % / 92 % | 0,965 |
+| 8 días frente a 3 días | 1493 / 1377 | 1806 / 1337 | 97 % / 88 % | 0,956 |
+
+: DEG (FDR < 0,05 y |log2FC| > 1) con los dos análisis. {#tbl-cqn}
+
+El offset de cqn desplaza ligeramente la mediana del log2FC, sobre todo en GSE86491. Por eso, en GSE86491 y frente al control, con cqn hay menos genes que suben y más que bajan, y en 8 frente a 3 días ocurre al revés.
+
+## Enriquecimiento de los genes euterios {#sec-anexo-fisher}
+
+De los 149 genes euterios se pueden evaluar 134 en GSE86491, 133 en GSE234368 y 113 en GSE114296, menos del 1 % del universo en los tres casos. De los 36 ausentes en GSE114296, 23 (64 %) están anotados en Gene Ontology como inmunitarios (*LCK*, *IL2RB*, *LCP2*, *VAV1*, *BTK*, *CD86*…), frente a 29 de los 113 evaluados (26 %). Es lo esperable en una línea de fibroblastos estromales, sin células inmunitarias.
+
+### Enriquecimiento
+
+La @tbl-fisher resume el test en cada estudio, contraste y sentido.
+
+| Estudio · contraste | Sentido | Euterios DEG (obs. / esp.) | OR (IC 95 %) | FDR máx. | Firme |
+|---|---|---|---|---|---|
+| GSE86491 · ventana vs. proliferativa | ↑ | 10 / 13,2 | 0,74 (0,34-1,40) | 1 | no |
+| | ↓ | 26 / 10,1 | 3,00 (1,87-4,66) | 5,6 × 10⁻⁵ | sí |
+| GSE234368 · secretora media vs. proliferativa media | ↑ | 11 / 10,9 | 1,01 (0,49-1,88) | 0,65 | no |
+| | ↓ | 20 / 10,4 | 2,10 (1,23-3,42) | 0,0072 | sí |
+| GSE234368 · secretora tardía vs. proliferativa media | ↑ | 25 / 12,8 | 2,20 (1,36-3,44) | 0,0053 | sí |
+| | ↓ | 20 / 12,4 | 1,74 (1,02-2,82) | 0,032 | sí |
+| GSE234368 · secretora tardía vs. secretora media | ↑ | 17 / 3,7 | 5,26 (2,93-8,89) | 0,017 | sí |
+| | ↓ | 0 / 3,0 | 0 (0-1,22) | 1 | no |
+| GSE114296 · 3 días vs. control | ↑ | 38 / 20,9 | 2,25 (1,48-3,37) | 0,021 | sí |
+| | ↓ | 19 / 17,6 | 1,10 (0,63-1,82) | 0,88 | no |
+| GSE114296 · 8 días vs. control | ↑ | 37 / 20,7 | 2,19 (1,43-3,29) | 0,0076 | sí |
+| | ↓ | 26 / 18,2 | 1,56 (0,97-2,45) | 0,24 | no |
+| GSE114296 · 8 días vs. 3 días | ↑ | 17 / 9,6 | 1,92 (1,07-3,25) | 0,032 | sí |
+| | ↓ | 22 / 8,8 | 2,88 (1,71-4,64) | 3,2 × 10⁻⁴ | sí |
+
+: Enriquecimiento de los genes euterios entre los DEG (test exacto de Fisher unilateral). Observados, esperados y OR del análisis principal (limma-voom con TMM en RNA-seq, limma en microarrays; |log2FC| > 1 en RNA-seq y > 0,58 en microarrays). FDR máx.: el mayor FDR (BH sobre los 44 tests) entre los análisis de sensibilidad de esa fila (4 en RNA-seq, 2 en microarrays). Firme: FDR < 0,05 en todos ellos. {#tbl-fisher}
+
+El contraste que prueba la hipótesis es la secretora tardía frente a la media. **Suben 17 euterios, más de cuatro veces lo esperado por azar, y no baja ninguno.** El resultado es firme. Con |log2FC| > 1 se mantiene, pero descansa en pocos genes (4 frente a 0,8 esperados).
+
+Al pasar de la proliferativa a la ventana, los euterios están sobrerrepresentados entre los genes que bajan, y no entre los que suben, en los dos estudios de biopsias, que son independientes. También es firme en todos los análisis de sensibilidad. Entre la proliferativa y la secretora tardía hay enriquecimiento en los dos sentidos, algo mayor entre los que suben.
+
+In vitro, frente al control, los euterios solo están sobrerrepresentados entre los genes que suben. Entre los 8 y los 3 días lo están en los dos sentidos.
+
+### Genes de cada resultado
+
+Al entrar en la ventana bajan 26 euterios en GSE86491 y 20 en GSE234368, y 9 coinciden en los dos estudios: *MMP7*, *IL17RB*, *CEP55*, *SRPX2*, *PLK4*, *ANLN*, *CDKN3*, *DDIT4L* y *FMOD*. El que más baja en ambos es *MMP7*.
+
+Más o menos una cuarta parte son genes de ciclo celular (GO:0007049), el doble de la proporción entre los 149. Son sobre todo maquinaria de división (*CDKN3*, *CEP55*, *ANLN*, *PLK4*, *CIT*, *DSCC1*). Sin los genes de ciclo celular en el universo, el enriquecimiento se mantiene: OR 2,61 (IC 1,50-4,32) en GSE86491 y 1,90 (IC 1,02-3,30) en GSE234368, más ajustado en este último.
+
+En GSE86491 bajan además genes inmunitarios (*CD274*, *CD180*, *CD86*, *CIITA*, *BTK*, *FYB*…) que no bajan en GSE234368. En los dos estudios bajan también genes de epitelio y matriz extracelular (*MMP7*, *IL17RB*, *FMOD*, *SRPX2*).
+
+De los 17 euterios que suben entre la secretora media y la tardía, 9 están anotados en Gene Ontology como inmunitarios: *IL2RB*, *CTSW*, *CSF3R*, *FYB*, *CD86*, *PTPRE*, *RIPOR2*, *CYP26B1* y *MMP7*. Seis forman el componente estromal: *SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2* suben también entre los 3 y los 8 días de decidualización in vitro, donde solo hay estroma. Cuatro están en los dos grupos, así que la anotación inmunitaria no implica que el gen se exprese solo en leucocitos. Otros 8 no se expresan lo suficiente en esas células para evaluarlos: *IL2RB*, *CTSW*, *CSF3R*, *FYB*, *CD86*, *DOK2*, *CYTH4* y *PPP1R16B*. Los 3 restantes (*CYTIP*, *FOSB* y *ACACB*) se evalúan in vitro, pero no suben.
+
+Pocos genes bajan y vuelven a subir. *MMP7* y *SRPX2* bajan al entrar en la ventana en los dos estudios y suben de nuevo en la secretora tardía; *CYTIP*, *FYB* y *CD86* hacen lo mismo con el descenso en GSE86491. En el resto, los genes que bajan y los que suben son distintos.
+
+### Perfil en el ciclo
+
+La @fig-perfiles muestra los 52 euterios diferenciales en algún contraste de GSE234368. No se activan en una sola fase, se reparten en bloques:
+
+- En la proliferativa tienen su máximo 20 genes, más de la mitad en la media. Ahí están los de ciclo celular (*ANLN*, *CDKN3*, *CEP55*, *DSCC1*, *PLK4*).
+- En la ventana solo hay 3: *HAND2*, *IP6K3* y *SGSM1*.
+- En la secretora tardía hay 11, varios de células NK y otros leucocitos (*IL2RB*, *CTSW*, *DOK2*, *INPP5D*).
+- En la menstrual hay 17: leucocitos (*CD86*, *CSF3R*, *HCK*, *FYB*, *ALOX5*) y remodelación (*MMP7*, *SRPX2*). Son altos al principio del ciclo, bajan al entrar en la ventana y varios suben ya en la secretora tardía.
+
+El gen que falta, *TMEM154*, tiene su máximo en la secretora temprana. La proliferativa temprana (n = 5) y la menstrual (n = 12) tienen pocas biopsias, así que sus medias son menos precisas.
+
+### Función y red de interacciones
+
+En Gene Ontology ningún término es significativo en ningún bloque (p.adjust ≥ 0,63). De forma descriptiva, el bloque proliferativo reúne genes de ciclo celular y el menstrual, de adhesión celular y sistema inmunitario (más de la mitad de sus genes, frente a un tercio de los euterios); el secretor no tiene un tema claro.
+
+En STRING (@fig-red), 24 de los 52 euterios tienen alguna interacción y 28 quedan aislados. Forman dos módulos: uno de ciclo celular (*PLK4*, *CDKN3*, *CEP55*, *ANLN*, *DSCC1*), con máximo en la proliferativa, y otro de leucocitos centrado en *HCK*, que une genes con máximo en la secretora tardía (*IL2RB*, *CTSW*, *INPP5D*, *DOK2*) y en la menstrual (*CD86*, *CSF3R*, *FYB*, *ALOX5*, *CYTIP*, *CYTH4*). *HAND2* solo se une a *PTCH1* y *HOXD11*.
+
+Los 6 genes del componente estromal no forman un módulo: 5 de 6 (*MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1*, *P3H2*) no tienen interacciones en STRING, y *SRPX2* solo se une a *FMOD* y *HLF*.

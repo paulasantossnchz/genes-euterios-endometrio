@@ -1,0 +1,55 @@
+# Métodos
+
+La pregunta, la hipótesis y los datos son los de la Entrega 1. Los cambios técnicos introducidos durante el análisis, con su motivo, están en la @sec-cambios. Este capítulo resume cada paso; los parámetros y su justificación se detallan en la @sec-anexo-estadistica. El código completo está en <https://github.com/paulasantossnchz/genes-euterios-endometrio>.
+
+## Procesado de las lecturas
+
+Las 22 muestras de RNA-seq (24 runs) se descargaron de ENA con nf-core/fetchngs 1.13.0 y se procesaron juntas con nf-core/rnaseq 3.27.0 (Ewels et al., 2020): recorte con Trim Galore, alineamiento con STAR y cuantificación con Salmon, sobre el genoma GRCh38 y la anotación GENCODE 50. La calidad se revisó en el informe de MultiQC. Los comandos y las versiones están en la @sec-anexo-procesado.
+
+### Identidad de las muestras {#sec-genotipos}
+
+GEO no indica qué biopsias de GSE86491 proceden de la misma mujer, y el diseño pareado lo necesita. Para averiguarlo se compararon los genotipos de las 22 muestras en 16469 SNP comunes, leídos con bcftools 1.19 en las propias lecturas de RNA-seq, como en una prueba de paternidad. En GSE114296 sirvió para comprobar que todas las muestras son de la misma línea celular (@sec-anexo-genotipos).
+
+## Genes euterios
+
+Los 149 genes proceden de la *Figure 1-source data 3* de Marinić et al. (2021). Sus símbolos se convierten a identificadores de Ensembl con `org.Hs.eg.db`, primero por símbolo oficial y, solo para los que fallan, por alias (cinco genes). Los 149 existen en GENCODE 50 (@sec-anexo-genes).
+
+## Exploración de los conteos
+
+En cada estudio de RNA-seq se revisan la calidad por muestra, el sexo, la presencia de epitelio escamoso y la PCA de los 500 genes más variables, tras transformar los conteos con VST (DESeq2, Love et al., 2014). También se comprueba si la expresión depende del contenido en GC de los genes, un sesgo técnico frecuente (Risso et al., 2011; Benjamini y Speed, 2012), y se corrige con cqn (Hansen et al., 2012) como análisis de sensibilidad. El código está en `analysis/02_exploracion.qmd`.
+
+## Preprocesado de los microarrays {#sec-metodos-234368}
+
+Los autores de GSE234368 corrigieron el lote con ComBat. Como el lote y la fase van en parte juntos, esa corrección podría haber quitado también diferencias entre fases. Por eso se parte de la matriz sin normalizar y el lote entra en el modelo, como se recomienda cuando el lote y los grupos están desequilibrados (Nygaard et al., 2016).
+
+Los pasos son:
+
+1. Normalizar con `limma::neqc()`.
+2. Conservar las sondas detectadas (p < 0,05) en al menos 33 arrays, el tamaño del grupo más pequeño de los contrastes.
+3. Asignar cada sonda a su gen con `illuminaHumanv4.db` y dejar una sonda por gen.
+
+El código está en `analysis/04_GSE234368.qmd`, y el detalle de cada paso, en la @sec-anexo-micro.
+
+## Expresión diferencial
+
+En RNA-seq se filtran los genes poco expresados con `edgeR::filterByExpr()`, se normaliza con TMM (Robinson y Oshlack, 2010) y se aplica limma-voom (Ritchie et al., 2015; Law et al., 2014). Los microarrays se analizan con limma sobre las intensidades log2.
+
+- **GSE86491:** diseño pareado, `~ donor + fase`.
+- **GSE114296:** `~ 0 + condición`, con tres contrastes entre control, 3 días y 8 días.
+- **GSE234368:** `~ 0 + fase + lote + edad`, con tres contrastes entre la proliferativa media, la secretora media y la secretora tardía.
+
+La ventana de implantación corresponde a la secretora media, así que **el contraste entre la secretora tardía y la media es el que prueba la hipótesis**.
+
+Son diferencialmente expresados (DEG) los genes con FDR < 0,05 y |log2FC| > 1 en RNA-seq, o |log2FC| > 0,58 en los microarrays, que comprimen los cambios de expresión. El test de Fisher se repite con los dos umbrales. El código está en `analysis/03_expresion_diferencial.qmd` y `analysis/04_GSE234368.qmd`.
+
+## Enriquecimiento de los genes euterios
+
+Con el test exacto de Fisher se comprueba si los genes euterios están sobrerrepresentados entre los que suben y, por separado, entre los que bajan en cada contraste (`analysis/05_fisher.qmd`). El universo son los genes analizados en cada estudio, no todo el genoma. El test es unilateral, y los valores p se corrigen con Benjamini-Hochberg sobre los 44 tests.
+
+Cada test se repite con el otro umbral de log2FC y, en RNA-seq, también con las tablas de edgeR (Chen et al., 2025) corregidas con cqn. Un resultado solo se considera **firme** si es significativo en todos los análisis de sensibilidad. Además, para saber si el descenso en la ventana se debe solo al fin de la proliferación, se repite el test sin los genes de ciclo celular (GO:0007049).
+
+## Perfil en el ciclo, función y red
+
+Para cada euterio diferencial en GSE234368 se toma su expresión media en las siete fases, ajustada por lote y edad, y se le asigna la fase de máxima expresión.
+
+Con esos genes, agrupados por fase, se hace un análisis de sobrerrepresentación de Gene Ontology con clusterProfiler (Yu et al., 2012) y se dibuja su red de interacciones con STRING v12.0 (Szklarczyk et al., 2023; confianza ≥ 0,4). El código está en `analysis/06_funcional.qmd`.

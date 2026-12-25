@@ -1,0 +1,36 @@
+# R / Positron / RStudio
+.Rhistory
+.RData
+.Rproj.user/
+*.log
+
+# Renders de Quarto
+*.html
+*_files/
+.quarto/
+_book/
+# _freeze/ sí se versiona: permite generar el book sin repetir el análisis
+
+# Datos descargables o pesados (se regeneran con scripts/, GEOquery o STRINGdb)
+data/ref/
+data/GSE234368/
+data/9606.*
+data/rytkonen2019/
+data/*.rds
+data/salmon.merged.gene_counts.tsv
+
+# Objetos intermedios del análisis
+output/**/*.rds
+
+# Nextflow (por si se ejecuta scripts/ dentro del repo)
+.nextflow/
+.nextflow.log*
+work/
+fetchngs_out/
+rnaseq_out/
+*.fastq.gz
+*.bam
+*.bai
+
+/.quarto/
+**/*.quarto_ipynb

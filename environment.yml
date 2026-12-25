@@ -1,0 +1,43 @@
+# Entorno para el análisis en R del trabajo (exploración, expresión diferencial,
+# microarrays y análisis funcional). Se crea con:
+#   conda env create -f environment.yml
+name: endometrio
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # base
+  - r-base
+  - quarto                              # renderizar los .qmd
+  - r-knitr
+  - r-rmarkdown
+
+  # manejo de datos y gráficos
+  - r-tidyverse                         # dplyr, ggplot2, readr, stringr...
+  - r-ggrepel                           # etiquetas sin solapamiento
+  - r-pheatmap
+  - r-here                              # rutas relativas a la raíz del proyecto
+  - r-igraph
+  - r-ggraph
+
+  # RNA-seq: estructura de datos, normalización y expresión diferencial
+  - bioconductor-summarizedexperiment
+  - bioconductor-deseq2                 # importación tipo tximport y VST
+  - bioconductor-edger                  # filterByExpr, TMM, quasi-likelihood
+  - bioconductor-limma                  # voom; también los microarrays (read.ilmn, neqc)
+
+  # anotación
+  - bioconductor-org.hs.eg.db           # símbolos, alias, Entrez y Ensembl de humano
+  - bioconductor-illuminahumanv4.db     # sondas del array Illumina HumanHT-12 v4 (GSE234368)
+
+  # descarga de GEO
+  - bioconductor-geoquery
+
+  # análisis funcional y figuras
+  - bioconductor-clusterprofiler       # GO
+  - bioconductor-reactomepa            # Reactome
+  - bioconductor-complexheatmap
+  - bioconductor-enhancedvolcano
+  - bioconductor-cqn                   # gc bias
+  - bioconductor-biostrings
+  - bioconductor-stringdb

@@ -1,0 +1,42 @@
+# Plantilla del book. Se copia a la raíz del proyecto (la carpeta con .here).
+project:
+  type: book
+  output-dir: _book
+
+lang: es
+
+book:
+  title: "¿Cuándo se activa en el ciclo menstrual humano el programa génico que apareció con el embarazo de los mamíferos placentarios?"
+  subtitle: "Estudios in silico en Biomedicina. Máster en Bioinformática (Universitat de València)"
+  author: "Paula Santos Sánchez"
+  date: today
+  repo-url: https://github.com/paulasantossnchz/genes-euterios-endometrio
+  chapters:
+    - index.qmd            # resumen y abstract
+    - introduccion.qmd
+    - datos.qmd
+    - metodos.qmd
+    - resultados.qmd
+    - discusion.qmd
+    - conclusiones.qmd
+    - referencias.qmd
+  appendices:
+    - anexo_tecnico.qmd
+    - analysis/02_exploracion.qmd
+    - analysis/03_expresion_diferencial.qmd
+    - analysis/04_GSE234368.qmd
+    - analysis/05_fisher.qmd
+    - analysis/06_funcional.qmd
+
+# Reutiliza los resultados de _freeze/ mientras el qmd no cambie.
+execute:
+  freeze: auto
+
+# Los apéndices no llevan embed-resources: en un book, las figuras van en archivos aparte.
+format:
+  html:
+    theme: journal
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true

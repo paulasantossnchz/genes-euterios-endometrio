@@ -1,0 +1,209 @@
+% Ciclo menstrual y situación de los tres estudios.
+% Compilar: pdflatex ciclo_estudios.tex
+% Eje x: el día d del ciclo ocupa de d-1 a d (28 días).
+\documentclass[border=8pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, decorations.pathmorphing, calc}
+
+% Colores (los mismos que en config/colors_config.R y ciclo_menstrual.svg)
+\definecolor{menst}{HTML}{AA3656}   % también sangre y arterias
+\definecolor{prolif}{HTML}{E0A526}  % también estradiol
+\definecolor{secT}{HTML}{86CFCB}
+\definecolor{secM}{HTML}{2A9D96}
+\definecolor{secL}{HTML}{08323C}    % también progesterona y células deciduales
+\definecolor{coral}{HTML}{D9553A}   % solo el contraste clave
+\definecolor{control}{HTML}{C9CED0}
+\definecolor{vitroA}{HTML}{B08CC9}  % in vitro, 3 días
+\definecolor{vitroB}{HTML}{56307A}  % in vitro, 8 días
+\definecolor{tinta}{HTML}{1D2D35}
+\definecolor{tejido}{HTML}{F8ECEE}
+\definecolor{basal}{HTML}{E6BFC8}
+\definecolor{oro}{HTML}{F0CB73}
+
+% Grosor del endometrio según el día
+\tikzset{declare function={
+  h(\d) = (\d<4) ? 2.5-0.45*\d : ((\d<14) ? 0.7+0.165*(\d-4) : ((\d<22) ? 2.35+0.06*(\d-14) : 2.83));}}
+
+\tikzset{
+  fila/.style={font=\bfseries\large, anchor=west, text=tinta},
+  nota/.style={font=\small, text=tinta, align=center},
+  flecha/.style={-{Stealth[length=3mm]}, line width=1.3pt, tinta},
+  clave/.style={-{Stealth[length=4mm]}, line width=2.6pt, coral},
+  % tubo con la biopsia
+  pics/tubo/.style={code={
+    \fill[#1!45] (-.17,-.05) -- (-.17,-.3) arc(180:360:.17) -- (.17,-.05) -- cycle;
+    \draw[tinta, line width=.7pt] (-.17,.35) -- (-.17,-.3) arc(180:360:.17) -- (.17,.35);
+    \draw[tinta, fill=#1, line width=.7pt, rounded corners=1pt] (-.23,.33) rectangle (.23,.5);
+    \fill[#1!80!black] (0,-.24) circle (.085);}},
+  % silueta de una mujer
+  pics/mujer/.style={code={
+    \fill[#1] (0,.3) circle (.115);
+    \fill[#1, rounded corners=1.5pt] (-.09,.15) -- (.09,.15) -- (.21,-.25) -- (-.21,-.25) -- cycle;
+    \draw[#1, line width=2pt, line cap=round] (-.06,-.25) -- (-.06,-.48) (.06,-.25) -- (.06,-.48);}},
+  % placa de cultivo vista en perspectiva
+  pics/placa/.style={code={
+    \fill[#1!30] (-1.15,0) arc(180:360:1.15 and .5) -- (1.15,.2) -- (-1.15,.2) -- cycle;
+    \draw[tinta, fill=#1!18, line width=.8pt] (0,.2) ellipse (1.15 and .5);
+    \draw[tinta, line width=.8pt] (-1.15,.2) -- (-1.15,0) arc(180:360:1.15 and .5) -- (1.15,.2);}},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=.8cm, y=1cm, line cap=round, line join=round]
+
+% ---------- Columnas de fase, que bajan hasta los estudios en biopsias ----------
+\foreach \a/\b/\c in {0/4/menst, 4/14/prolif, 14/19/secT, 19/24/secM, 24/28/secL}
+  \fill[\c!11] (\a+.05,.75) rectangle (\b-.05,16.1);
+
+% ---------- Ovario ----------
+\node[fila] at (-7.6,15.1) {Ovario};
+\foreach \d/\r in {1.6/.13, 4.2/.2, 7/.3, 9.9/.41, 12.6/.54}{
+  \draw[prolif!75!black, fill=prolif!25, line width=.8pt] (\d,15.1) circle[radius=\r cm];
+  \fill[white] (\d,15.1) circle[radius=.62*\r cm];
+  \fill[oro] ($(\d,15.1)+(0,-.28*\r)$) circle[radius=.3*\r cm];}
+% ovocito liberado
+\foreach \t in {0,45,...,315} \draw[oro, line width=.8pt] ($(14,15.35)+(\t:.17cm)$) -- ++(\t:.1cm);
+\draw[oro!70!black, fill=oro] (14,15.35) circle[radius=.14cm];
+% cuerpo lúteo, que crece y degenera
+\foreach \d/\r/\c in {16.6/.38/oro, 21.2/.55/oro, 25/.36/oro!60, 27.2/.2/black!22}{
+  \foreach \t in {0,40,...,320} \fill[\c] ($(\d,15.1)+(\t:.72*\r cm)$) circle[radius=.36*\r cm];
+  \fill[white, fill opacity=.45] (\d,15.1) circle[radius=.55*\r cm];}
+\node[nota] at (7,14.2) {folículo en crecimiento};
+\node[nota] at (21.5,14.2) {cuerpo lúteo};
+\draw[dashed, tinta!70, line width=.8pt] (14,14.95) -- (14,7.75);
+\node[nota, font=\small\bfseries] at (14,16.4) {Ovulación};
+
+% ---------- Hormonas ----------
+\node[fila] at (-7.6,12.9) {Hormonas};
+\draw[tinta!50] (0,12) -- (28,12);
+\draw[prolif, line width=2pt] (0,12.12) .. controls (7,12.2) and (10.5,12.5) .. (12.6,13.6)
+  .. controls (13.3,14) and (13.8,12.5) .. (15,12.35) .. controls (17,12.3) and (19,12.95) .. (21.2,12.95)
+  .. controls (24,12.9) and (26,12.2) .. (28,12.14);
+\draw[secL, line width=2pt] (0,12.05) -- (14,12.08) .. controls (17,12.2) and (18.5,13.75) .. (21.6,13.75)
+  .. controls (24.5,13.75) and (26,12.3) .. (28,12.08);
+\node[nota, text=prolif!65!black, anchor=east] at (11,13.2) {estradiol};
+\node[nota, text=secL, anchor=west] at (24.6,13.4) {progesterona};
+
+% ---------- Endometrio ----------
+\node[fila] at (-7.6,9.7) {Endometrio};
+\begin{scope}[shift={(0,8.3)}]
+  \fill[tejido] (0,0) -- plot[domain=0:28, samples=113] (\x,{h(\x)}) -- (28,0) -- cycle;
+  % células del estroma: fusiformes al principio, redondas al decidualizarse
+  \pgfmathsetseed{7}
+  \foreach \i in {0,...,55}{
+    \pgfmathsetmacro\d{.4+\i*.49}
+    \pgfmathtruncatemacro\n{max(1,floor(h(\d)/.42)-1)}
+    \foreach \j in {1,...,\n}{
+      \pgfmathsetmacro\px{\d+.14*rand}
+      \pgfmathsetmacro\py{.42*\j-.02+.07*rand}
+      \pgfmathsetmacro\an{60*rand}
+      \ifdim \d pt<20pt
+        \fill[menst!38, rotate around={\an:(\px,\py)}] (\px,\py) ellipse[x radius=.12cm, y radius=.035cm];
+      \else
+        \pgfmathsetmacro\r{.07+.0125*(\d-20)}
+        \fill[secL!65] (\px,\py) circle[radius=\r cm];
+        \fill[secL!50!black] (\px,\py) circle[radius=.35*\r cm];
+      \fi}}
+  % arterias espirales: crecen con el ciclo
+  \foreach \d/\l in {5.6/.45, 9.5/.85, 13.2/1.3, 16.6/1.75, 20.3/2.1, 23.3/2.3, 26.4/2.3}
+    \draw[menst, line width=1.3pt, decorate, decoration={coil, aspect=.45, segment length=1.9mm, amplitude=1.1mm}]
+      (\d,-.1) -- (\d,\l);
+  % glándulas: rectas en la proliferativa, tortuosas en la secretora
+  \foreach \d in {7.5, 11.4}{
+    \pgfmathsetmacro\t{h(\d)}
+    \draw[secM!80!black, line width=6pt] (\d,.1) -- (\d,\t);
+    \draw[white, line width=2.6pt] (\d,.1) -- (\d,\t+.04);}
+  \foreach \d/\a in {15.2/.8, 18.4/1.4, 21.8/2, 24.9/2.3}{
+    \pgfmathsetmacro\t{h(\d)}
+    \draw[secM!80!black, line width=7pt, decorate, decoration={snake, amplitude=\a mm, segment length=7mm}] (\d,.1) -- (\d,\t);
+    \draw[white, line width=3.4pt, decorate, decoration={snake, amplitude=\a mm, segment length=7mm}] (\d,.1) -- (\d,\t);}
+  % epitelio de superficie; en la menstruación está roto
+  \draw[secM!80!black, line width=2pt] plot[domain=4:28, samples=97] (\x,{h(\x)});
+  \draw[menst, line width=1.6pt, decorate, decoration={random steps, segment length=2mm, amplitude=1mm}]
+    (0,{h(0)}) -- (4,{h(4)});
+  \foreach \px/\py/\s in {1.3/2.45/1, 2.3/2.05/.8, 2.7/2.75/1.1, 3.6/1.7/.9}
+    \fill[menst, shift={(\px,\py)}, scale=\s] (0,.24) .. controls (.03,.1) and (.16,.02) .. (.16,-.08)
+      arc[start angle=0, end angle=-180, x radius=.16, y radius=.13] .. controls (-.16,.02) and (-.03,.1) .. cycle;
+  % capa basal
+  \fill[basal] (0,-.4) rectangle (28,0);
+  \node[font=\scriptsize, text=menst!60!black] at (14,-.2) {capa basal};
+\end{scope}
+% leyenda del tejido
+\begin{scope}[shift={(-7.4,9.05)}, font=\small, text=tinta]
+  \draw[secM!80!black, line width=5pt] (0,0) -- (.5,0); \draw[white, line width=2pt] (0,0) -- (.5,0);
+  \node[anchor=west] at (.75,0) {glándula};
+  \draw[menst, line width=1.1pt, decorate, decoration={coil, aspect=.45, segment length=1.5mm, amplitude=.8mm}] (-.05,-.42) -- (.6,-.42);
+  \node[anchor=west] at (.75,-.42) {arteria espiral};
+  \fill[menst!45] (.25,-.84) ellipse[x radius=.16cm, y radius=.045cm];
+  \node[anchor=west] at (.75,-.84) {fibroblasto};
+  \fill[secL!65] (.25,-1.26) circle[radius=.14cm]; \fill[secL!50!black] (.25,-1.26) circle[radius=.05cm];
+  \node[anchor=west] at (.75,-1.26) {célula decidual};
+\end{scope}
+
+% ---------- Fases y días ----------
+\foreach \a/\b/\c in {0/4/menst, 4/14/prolif, 14/19/secT, 19/24/secM, 24/28/secL}{
+  \fill[\c, rounded corners=3pt] (\a+.05,6.95) rectangle (\b-.05,7.6);
+}
+\foreach \x/\c/\t in {2/white/Menstrual, 9/tinta/Proliferativa, 16.5/tinta/Secretora temprana,
+                      21.5/tinta/Secretora media, 26/white/Secretora tardía}
+  \node[text=\c, font=\small\bfseries] at (\x,7.27) {\t};
+\foreach \d in {1,5,14,20,24,28} \node[font=\small, text=tinta] at (\d-.5,6.68) {\d};
+\node[font=\small, text=tinta, anchor=east] at (-.2,6.68) {día del ciclo};
+\draw[secM, line width=1.6pt] (19.1,11.55) -- (19.1,11.7) -- (23.9,11.7) -- (23.9,11.55);
+\node[font=\small\bfseries, text=secM!60!black, fill=secM!11, inner sep=1.5pt] at (21.5,11.7) {ventana de implantación};
+
+% ---------- GSE86491 ----------
+\draw[tinta!30] (-7.6,6.35) -- (28,6.35);
+\node[fila] at (-7.6,5.9) {GSE86491};
+\node[anchor=north west, align=left, font=\small, text=tinta] at (-7.6,5.65) {Biopsias, RNA-seq\\7 mujeres, 2 biopsias cada una};
+\pic at (8.4,5.2) {mujer=prolif}; \pic at (9.4,5.2) {tubo=prolif};
+\pic at (21,5.2) {mujer=secM};    \pic at (22,5.2) {tubo=secM};
+\node[nota] at (9,4.42) {7 biopsias};
+\node[nota] at (21.5,4.42) {7 biopsias};
+\draw[flecha] (10.2,5.2) -- node[above, nota] {las mismas mujeres} (20.3,5.2);
+
+% ---------- GSE234368 ----------
+\draw[tinta!30] (-7.6,4.05) -- (28,4.05);
+\node[fila] at (-7.6,3.6) {GSE234368};
+\node[anchor=north west, align=left, font=\small, text=tinta] at (-7.6,3.35) {Biopsias, microarray\\268 con fase conocida};
+\foreach \d/\c/\n in {9/prolif/81 (media), 21.5/secM/66, 26/secL/33}{
+  \pic at (\d,1.75) {tubo=\c};
+  \node[nota, font=\small\bfseries] at (\d,1.02) {\n};}
+\foreach \d/\n in {2/12, 5.4/5 (temprana), 12.6/20 (tardía), 16.5/51}{
+  \begin{scope}[opacity=.45]\pic[scale=.75] at (\d,1.75) {tubo=gray};\end{scope}
+  \node[nota, text=tinta!65] at (\d,1.02) {\n};}
+\draw[flecha] (9.2,2.4) -- (9.2,2.85) -- (21.5,2.85) -- (21.5,2.4);
+\draw[flecha] (8.8,2.4) -- (8.8,3.35) -- (26,3.35) -- (26,2.4);
+\draw[clave] (22.2,1.75) -- (25.4,1.75);
+\node[font=\small\bfseries, text=coral] at (23.85,2.6) {prueba la hipótesis};
+
+% ---------- GSE114296 ----------
+\draw[tinta!30] (-7.6,.6) -- (28,.6);
+\node[fila] at (-7.6,.1) {GSE114296};
+\node[anchor=north west, align=left, font=\small, text=tinta] at (-7.6,-.15) {Células T-HESC, RNA-seq\\Fuera del ciclo: apoyo in vitro};
+\draw[tinta!45, dashed, rounded corners=6pt, fill=black!3] (.1,-2.75) rectangle (27.95,.35);
+\pic at (5,-1.3) {placa=control}; \pic at (14,-1.3) {placa=vitroA}; \pic at (23,-1.3) {placa=vitroB};
+\foreach \x/\y/\a in {-.8/.25/20, -.3/.42/-15, .25/.2/30, .75/.35/-25, -.2/0/5, .45/-.02/-10}
+  \fill[tinta!45, rotate around={\a:(5+\x,-1.3+\y)}] (5+\x,-1.3+\y) ellipse[x radius=.19cm, y radius=.05cm];
+\foreach \x/\y in {-.75/.25, -.25/.43, .25/.18, .8/.32, -.3/.02}{
+  \fill[vitroA!90!black] (14+\x,-1.3+\y) ellipse[x radius=.15cm, y radius=.09cm]; \fill[vitroB!50!black] (14+\x,-1.3+\y) circle[radius=.035cm];}
+\foreach \x/\y in {-.85/.25, -.3/.43, .2/.15, .8/.3, -.4/.02, .35/.48}{
+  \fill[vitroB!85] (23+\x,-1.3+\y) circle[radius=.145cm]; \fill[vitroB!50!black] (23+\x,-1.3+\y) circle[radius=.05cm];}
+\node[nota] at (5,-2.25) {\textbf{control} (3 muestras)};
+\node[nota] at (14,-2.25) {\textbf{3 días} (3 muestras)};
+\node[nota] at (23,-2.25) {\textbf{8 días} (2 muestras)};
+\draw[flecha] (6.8,-1.15) -- (12.2,-1.15);
+\draw[flecha] (15.8,-1.15) -- (21.2,-1.15);
+\draw[flecha] (5,-.45) -- (5,-.05) -- (23,-.05) -- (23,-.45);
+\node[nota, fill=black!3] at (9.5,-.42) {decidualización en cultivo};
+
+% ---------- Leyenda de flechas ----------
+\draw[flecha] (.2,-3.2) -- (1.6,-3.2);
+\node[nota, anchor=west] at (1.8,-3.2) {contraste (de la referencia al grupo comparado)};
+\pic[scale=.6] at (15.2,-3.22) {tubo=gray};
+\node[nota, anchor=west] at (15.6,-3.2) {fases medidas que no entran en los contrastes};
+\end{tikzpicture}
+\end{document}

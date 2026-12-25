@@ -1,0 +1,479 @@
+---
+title: "Expresión diferencial"
+subtitle: "Trabajo de la asignatura Estudios in silico en Biomedicina"
+author: "Paula Santos Sánchez"
+date: today
+lang: es
+format:
+  html:
+    number-sections: true
+    code-fold: show
+execute:
+  message: false
+editor: source
+---
+
+## Objetivo
+
+Identificar los genes diferencialmente expresados en cada estudio por separado:
+
+1. GSE86491: ventana de implantación frente a proliferativa, con diseño pareado por donante.
+2. GSE114296: 3 días frente a control, 8 días frente a control y 8 días frente a 3 días.
+3. Comprobar si el sesgo de GC afecta a los resultados (análisis de sensibilidad con cqn).
+
+## Preparación
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_knit$set(root.dir = here::here())
+```
+
+### Parámetros
+
+```{r}
+#| label: params
+params <- list(
+  in_dir  = "output/02_exploracion",
+  out_dir = "output/03_expresion_diferencial",
+  fdr     = 0.05,     # adjusted p-value threshold
+  lfc     = 1         # minimum |log2 fold change|
+)
+```
+
+### Paquetes
+
+```{r}
+#| label: libraries
+#| message: false
+library(SummarizedExperiment)  # counts and colData
+library(edgeR)                 # DGEList, TMM, glmQLFit
+library(limma)                 # voom, lmFit, eBayes
+library(tidyverse)             # dplyr, ggplot2, readr
+library(ggrepel)               # labels in volcano plots
+library(here)                  # paths relative to the project root
+library(DESeq2)
+
+source(here("config/colors_config.R"))   # colours and theme of all the plots
+
+dir.create(here(params$out_dir), recursive = TRUE, showWarnings = FALSE)
+```
+
+## Datos
+
+```{r}
+#| label: load
+ex86   <- readRDS(here(params$in_dir, "explora_GSE86491.rds"))
+ex114  <- readRDS(here(params$in_dir, "explora_GSE114296.rds"))
+cqn_l  <- readRDS(here(params$in_dir, "cqn.rds"))
+gc_df  <- read_csv(here(params$in_dir, "gc_por_gen.csv"), show_col_types = FALSE)
+gc_gene <- setNames(gc_df$gc, gc_df$gene_id)
+
+se86  <- ex86$se         # filtered SummarizedExperiment
+se114 <- ex114$se
+
+dim(se86)
+dim(se114)
+
+# paired design: one biopsy of each phase per donor
+table(se86$donor, se86$condition)
+table(se114$condition)
+```
+
+> Se parte de los genes filtrados en la exploración (17750 en GSE86491, con 14 muestras, y 17591 en GSE114296, con 8). Cada donante aporta una biopsia de cada fase. En la línea celular hay tres controles, tres muestras de 3 días y solo dos de 8 días.
+
+```{mermaid}
+flowchart LR
+  subgraph A["GSE86491 · biopsias de endometrio · 17750 genes"]
+    direction TB
+    D["7 donantes"] --> P["Proliferativa<br/>(7 biopsias)"]
+    D --> V["Ventana de implantación<br/>(7 biopsias)"]
+    P -.->|"contraste pareado<br/>ventana frente a proliferativa"| V
+  end
+  subgraph B["GSE114296 · línea celular T-HESC · 17591 genes"]
+    direction TB
+    C["Control<br/>(3)"] -.->|"D3_vs_C"| D3["Decidualización 3 días<br/>(3)"]
+    C -.->|"D8_vs_C"| D8["Decidualización 8 días<br/>(2)"]
+    D3 -.->|"D8_vs_D3"| D8
+  end
+```
+
+## GSE86491 {#sec-86491}
+
+### Normalización
+
+```{r}
+#| label: tmm-86491
+dge86 <- DGEList(counts  = assay(se86, "counts"),
+                 samples = as.data.frame(colData(se86)))
+dge86 <- calcNormFactors(dge86, method = "TMM")
+```
+
+> Se normaliza con TMM, que ajusta el tamaño de librería de cada muestra según la composición de su RNA, para que unos pocos genes muy expresados no hagan parecer que los demás bajan.
+
+### Diseño
+
+```{r}
+#| label: design-86491
+design86 <- model.matrix(~ donor + condition, data = dge86$samples)
+
+dim(design86)
+colnames(design86)
+design86[, c("(Intercept)", "donorD2", "conditionimplantation_window")]
+```
+
+### Modelo de voom
+
+Con `voom` los conteos se pasan a log2-CPM y así cada dato recibe un peso según la relación entre la varianza y la expresión media del gen, para poder usar limma en el ajuste.
+
+```{r}
+#| label: fig-a03-voom-gse86491
+#| fig-cap: 'Relación entre la expresión media de cada gen y su variabilidad en GSE86491. Cada punto es un gen. La línea coral es la tendencia que usa voom para dar más o menos peso a cada dato.'
+v86 <- voom(dge86, design86, save.plot = TRUE)
+
+# mean-variance trend: each point is a gene, the coral line is the fitted trend
+vxy   <- data.frame(x = v86$voom.xy$x,   y = v86$voom.xy$y)
+vline <- data.frame(x = v86$voom.line$x, y = v86$voom.line$y)
+p <- ggplot(vxy, aes(x, y)) +
+  geom_point(size = 0.3, alpha = 0.3, colour = col_ink) +
+  geom_line(data = vline, colour = col_up, linewidth = 1) +
+  labs(title = "GSE86491: voom mean-variance trend",
+       x = "log2(count size + 0.5)", y = "Sqrt(standard deviation)") +
+  theme_teal()
+ggsave(here(params$out_dir, "voom_GSE86491.pdf"), p, width = 7, height = 5)
+p
+
+# precision weights (one per gene and sample)
+summary(as.vector(v86$weights))
+```
+
+> La curva tiene la forma esperada en RNA-seq: la variabilidad baja con la expresión media y se estabiliza hacia log2 = 10. `voom` convierte esa tendencia en un peso por gen y muestra, así que los genes poco expresados, que son más ruidosos, pesan menos en el ajuste.
+
+### Genes diferenciales
+
+```{r}
+#| label: fit-86491
+fit86 <- lmFit(v86, design86)
+fit86 <- eBayes(fit86)
+
+tt86 <- topTable(fit86, coef = "conditionimplantation_window", number = Inf, sort.by = "P")
+tt86$gene_name <- rowData(se86)$gene_name[match(rownames(tt86), rownames(se86))]
+tt86$sig <- tt86$adj.P.Val < params$fdr & abs(tt86$logFC) > params$lfc
+tt86$direction <- ifelse(!tt86$sig, "ns", ifelse(tt86$logFC > 0, "up", "down"))
+
+table(tt86$direction)
+head(tt86[, c("gene_name", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val")], 15)
+```
+
+Con `FDR < 0,05` y `|log2FC| > 1` cambian 3083 genes entre las dos fases: 1749 suben y 1334 bajan en la ventana.
+
+### Volcano y MA-plot
+
+```{r}
+#| label: fig-a03-de-gse86491
+#| fig-cap:
+#|   - 'Volcano plot de GSE86491, ventana de implantación frente a proliferativa. En coral, los genes que suben en la ventana, y en azul, los que bajan (FDR < 0,05 y |log2FC| > 1). Llevan nombre los 15 más significativos.'
+#|   - 'Los mismos resultados de GSE86491 en un MA-plot, que muestra el cambio de cada gen según su expresión media. Los colores son los del volcano.'
+lab86 <- head(tt86[tt86$sig, ], 15)                        # 15 most significant DEG (tt86 is sorted by p)
+p_cut <- max(tt86$P.Value[tt86$adj.P.Val < params$fdr])   # raw p-value that corresponds to FDR = 0.05
+
+p <- ggplot(tt86, aes(logFC, -log10(P.Value), colour = direction)) +
+  geom_point(size = 0.6, alpha = 0.6) +
+  geom_vline(xintercept = c(-1, 1) * params$lfc, linetype = "dashed") +
+  geom_hline(yintercept = -log10(p_cut), linetype = "dashed") +
+  geom_text_repel(data = lab86, aes(label = gene_name), size = 3, colour = col_ink, max.overlaps = Inf) +
+  scale_colour_manual(values = pal_direction) +
+  labs(title = "GSE86491: implantation window vs proliferative",
+       x = "log2FC (ventana - proliferativa)", y = "-log10(p)", colour = NULL) +
+  theme_teal()
+ggsave(here(params$out_dir, "volcano_GSE86491.pdf"), p, width = 7, height = 5)
+p
+
+p <- ggplot(tt86, aes(AveExpr, logFC, colour = direction)) +
+  geom_point(size = 0.6, alpha = 0.6) +
+  geom_hline(yintercept = 0) +
+  geom_hline(yintercept = c(-1, 1) * params$lfc, linetype = "dashed") +
+  scale_colour_manual(values = pal_direction) +
+  labs(title = "GSE86491: MA plot",
+       x = "Expresión media (log2 CPM)", y = "log2FC (ventana - proliferativa)", colour = NULL) +
+  theme_teal()
+ggsave(here(params$out_dir, "MA_GSE86491.pdf"), p, width = 7, height = 5)
+p
+```
+
+> Son más los genes que suben que los que bajan: el endometrio activa muchos genes al prepararse para la implantación. Los que no cambian quedan centrados en 0, que es lo que se espera si la normalización ha funcionado.
+
+## GSE114296 {#sec-114296}
+
+### Normalización
+
+```{r}
+#| label: tmm-114296
+dge114 <- DGEList(counts  = assay(se114, "counts"),
+                  samples = as.data.frame(colData(se114)))
+dge114 <- calcNormFactors(dge114, method = "TMM")
+```
+
+> Igual que en GSE86491, se normaliza con TMM.
+
+### Diseño y contrastes
+
+```{r}
+#| label: design-114296
+design114 <- model.matrix(~ 0 + condition, data = dge114$samples)
+colnames(design114) <- levels(dge114$samples$condition)  
+design114
+
+contr114 <- makeContrasts(
+  D3_vs_C  = decidualized_3d - control,
+  D8_vs_C  = decidualized_8d - control,
+  D8_vs_D3 = decidualized_8d - decidualized_3d,
+  levels = design114)
+contr114
+```
+
+### Genes diferenciales
+
+```{r}
+#| label: fig-a03-voom-gse114296
+#| fig-cap: 'Relación entre la expresión media de cada gen y su variabilidad en GSE114296. Cada punto es un gen. La línea coral es la tendencia que usa voom para dar más o menos peso a cada dato.'
+v114 <- voom(dge114, design114, save.plot = TRUE)
+
+vxy   <- data.frame(x = v114$voom.xy$x,   y = v114$voom.xy$y)
+vline <- data.frame(x = v114$voom.line$x, y = v114$voom.line$y)
+p <- ggplot(vxy, aes(x, y)) +
+  geom_point(size = 0.3, alpha = 0.3, colour = col_ink) +
+  geom_line(data = vline, colour = col_up, linewidth = 1) +
+  labs(title = "GSE114296: voom mean-variance trend",
+       x = "log2(count size + 0.5)", y = "Sqrt(standard deviation)") +
+  theme_teal()
+ggsave(here(params$out_dir, "voom_GSE114296.pdf"), p, width = 7, height = 5)
+p
+
+fit114 <- lmFit(v114, design114)              # one mean per group and gene
+fit114 <- contrasts.fit(fit114, contr114)     # turn the means into the 3 differences
+fit114 <- eBayes(fit114)
+c(df_residual = fit114$df.residual[1], df_prior = round(fit114$df.prior, 1))
+
+# full table per contrast, same thresholds as GSE86491
+tt114 <- list()
+for (k in colnames(contr114)) {
+  tt <- topTable(fit114, coef = k, number = Inf, sort.by = "P")
+  tt$gene_name <- rowData(se114)$gene_name[match(rownames(tt), rownames(se114))]
+  tt$sig       <- tt$adj.P.Val < params$fdr & abs(tt$logFC) > params$lfc
+  tt$direction <- ifelse(!tt$sig, "ns", ifelse(tt$logFC > 0, "up", "down"))
+  tt114[[k]]   <- tt
+}
+sapply(tt114, function(tt) table(factor(tt$direction, levels = c("down", "ns", "up"))))
+```
+
+> La curva de voom vuelve a tener la forma esperada. Quedan 5 grados de libertad residuales y `eBayes` añade otros 4,1 a priori.
+>
+> Con los mismos umbrales cambian unos 6000 genes a los 3 días frente al control, otros tantos a los 8 días, y 2870 entre los 8 y los 3 días. Frente al control es casi el doble que en GSE86491; entre los 8 y los 3 días, algo menos. Una línea celular varía mucho menos que las biopsias de mujeres distintas, las librerías son más profundas y, en los contrastes frente al control, el efecto incluye también el lote de secuenciación y el medio. Por eso el número de genes no sería comparable entre estudios.
+
+### Volcano y MA-plot
+
+```{r}
+#| label: fig-a03-de-gse114296
+#| fig-cap:
+#|   - 'Volcano plots de GSE114296: 3 días frente a control, 8 días frente a control y 8 días frente a 3. En coral, los genes que suben, y en azul, los que bajan (FDR < 0,05 y |log2FC| > 1). Llevan nombre los 10 más significativos de cada comparación.'
+#|   - 'Los mismos resultados de GSE114296 en MA-plots, que muestran el cambio de cada gen según su expresión media. Los colores son los de los volcanos.'
+all114 <- bind_rows(tt114, .id = "contrast")             # one table, column "contrast"
+all114$contrast <- factor(all114$contrast, levels = colnames(contr114))
+
+lab114 <- all114 |> filter(sig) |> group_by(contrast) |> slice_min(P.Value, n = 10)
+cut114 <- all114 |> filter(adj.P.Val < params$fdr) |>
+  group_by(contrast) |> summarise(p_cut = max(P.Value))   # raw p at FDR = 0.05
+
+p <- ggplot(all114, aes(logFC, -log10(P.Value), colour = direction)) +
+  geom_point(size = 0.5, alpha = 0.5) +
+  geom_vline(xintercept = c(-1, 1) * params$lfc, linetype = "dashed") +
+  geom_hline(data = cut114, aes(yintercept = -log10(p_cut)), linetype = "dashed") +
+  geom_text_repel(data = lab114, aes(label = gene_name), size = 2.5,
+                  colour = col_ink, max.overlaps = Inf) +
+  scale_colour_manual(values = pal_direction) +
+  facet_wrap(~ contrast) +
+  labs(title = "GSE114296: volcano plots", x = "log2FC", y = "-log10(p)", colour = NULL) +
+  theme_teal()
+ggsave(here(params$out_dir, "volcano_GSE114296.pdf"), p, width = 12, height = 5)
+p
+
+p <- ggplot(all114, aes(AveExpr, logFC, colour = direction)) +
+  geom_point(size = 0.5, alpha = 0.5) +
+  geom_hline(yintercept = 0) +
+  geom_hline(yintercept = c(-1, 1) * params$lfc, linetype = "dashed") +
+  scale_colour_manual(values = pal_direction) +
+  facet_wrap(~ contrast) +
+  labs(title = "GSE114296: MA plots", x = "Expresión media (log2 CPM)", y = "log2FC", colour = NULL) +
+  theme_teal()
+ggsave(here(params$out_dir, "MA_GSE114296.pdf"), p, width = 12, height = 5)
+p
+```
+
+> Los dos contrastes frente al control son muy parecidos, y los genes que más suben son *PAPPA*, *DCN*, *IL1R1* e *IGF2*. Entre los 8 y los 3 días hay menos cambios y con p-valores menos extremos. Suben *PRL*, marcador clásico de la decidualización (Gellersen y Brosens, 2014), *IGF2* y *BMP2*; el aumento de *PRL* ya se había visto en la exploración. Los MA-plots están centrados en 0 en los tres contrastes, y los log2FC más extremos son de genes poco expresados que están apagados en un grupo y encendidos en el otro.
+
+## Sesgo de GC {#sec-gc-de}
+
+En la exploración se vio un sesgo de GC en los dos estudios. En GSE86491 parece técnico, porque sigue al GC de la librería, pero coincide en parte con la fase, así que no se puede descartar que una parte sea biológica. Por eso no se sustituye un análisis por otro: se repite la expresión diferencial corrigiendo el GC con cqn y se comprueba si las conclusiones se mantienen con las dos tablas.
+
+### edgeR con cqn
+
+cqn da un *offset* por gen y muestra que sustituye a TMM: corrige el tamaño de librería y, además, el GC y la longitud de cada gen. `limma-voom` no admite ese offset, así que se usa `edgeR`, que modela los conteos con una **binomial negativa**.
+
+```{r}
+#| label: edger-cqn
+# GSE86491
+g86 <- cqn_l$GSE86491$genes
+y86 <- DGEList(counts  = assay(se86, "counts")[g86, ],
+               samples = as.data.frame(colData(se86)))
+y86 <- scaleOffset(y86, cqn_l$GSE86491$glm_offset)          # offset on the library-size scale
+y86 <- estimateDisp(y86, design86)
+qf86 <- glmQLFit(y86, design86)
+cq86 <- topTags(glmQLFTest(qf86, coef = "conditionimplantation_window"),
+                n = Inf, sort.by = "PValue")$table
+cq86$direction <- ifelse(cq86$FDR < params$fdr & abs(cq86$logFC) > params$lfc,
+                         ifelse(cq86$logFC > 0, "up", "down"), "ns")
+
+# GSE114296
+g114 <- cqn_l$GSE114296$genes
+y114 <- DGEList(counts  = assay(se114, "counts")[g114, ],
+                samples = as.data.frame(colData(se114)))
+y114 <- scaleOffset(y114, cqn_l$GSE114296$glm_offset)
+y114 <- estimateDisp(y114, design114)
+qf114 <- glmQLFit(y114, design114)
+cq114 <- list()
+for (k in colnames(contr114)) {
+  cq114[[k]] <- topTags(glmQLFTest(qf114, contrast = contr114[, k]), n = Inf)$table
+  cq114[[k]]$direction <- ifelse(cq114[[k]]$FDR < params$fdr & abs(cq114[[k]]$logFC) > params$lfc,
+                                 ifelse(cq114[[k]]$logFC > 0, "up", "down"), "ns")
+}
+
+# DEG per contrast with each analysis
+res_all <- list(limma_tmm = c(list(GSE86491 = tt86), tt114),
+                edger_cqn = c(list(GSE86491 = cq86), cq114))
+lv <- c("down", "ns", "up")
+sapply(res_all$limma_tmm, function(d) table(factor(d$direction, levels = lv)))
+sapply(res_all$edger_cqn, function(d) table(factor(d$direction, levels = lv)))
+```
+
+> Todos los genes filtrados tienen GC calculado, así que los dos análisis usan el mismo universo. En GSE86491, con cqn cambian 2842 genes, frente a los 3083 de limma-voom con TMM. La diferencia está sobre todo en los que suben, que pasan de 1749 a 1373: es lo que se espera si el sesgo de GC inflaba la subida de los genes ricos en GC. En GSE114296 donde más cambian los recuentos es en D3_vs_C, con unos 600 genes menos que suben y unos 500 más que bajan.
+
+### Comparación entre análisis {#sec-gc-cmp}
+
+**¿Quita cqn la relación del log2FC con el GC? ¿Y son los mismos genes diferenciales?**
+
+```{r}
+#| label: fig-a03-lfc-gc-metodos
+#| fig-cap: 'Cambio de expresión (mediana del log2FC) según el contenido en GC de los genes, repartidos en diez grupos de menos a más GC, con limma-voom y TMM y con edgeR y cqn. Cada panel es una comparación. Si el GC no influyera, las curvas quedarían cerca de la línea discontinua.'
+gc_cmp <- data.frame()
+for (m in names(res_all)) {
+  for (k in names(res_all[[m]])) {
+    tt <- res_all[[m]][[k]]
+    gc_cmp <- rbind(gc_cmp, data.frame(method = m, contrast = k, logFC = tt$logFC,
+                                       gc = as.numeric(gc_gene[rownames(tt)])))
+  }
+}
+gc_cmp$contrast <- factor(gc_cmp$contrast, levels = names(res_all$limma_tmm))
+
+# Spearman rho (log2FC vs gene GC), per analysis and contrast
+gc_cmp |> group_by(method, contrast) |>
+  summarise(rho = round(cor(logFC, gc, method = "spearman"), 3), .groups = "drop")
+
+bins_cmp <- gc_cmp |> group_by(method, contrast) |> mutate(decile = ntile(gc, 10)) |>
+  group_by(method, contrast, decile) |> summarise(gc = median(gc), lfc = median(logFC), .groups = "drop")
+p <- ggplot(bins_cmp, aes(gc, lfc, colour = method)) +
+  geom_line() + geom_point(size = 1.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  facet_wrap(~ contrast, nrow = 1) +
+  labs(title = "Median log2FC per GC decile: TMM versus cqn",
+       x = "Contenido en GC del gen", y = "Mediana del log2FC", colour = "Análisis") +
+  scale_colour_manual(values = pal_method) +
+  theme_teal()
+ggsave(here(params$out_dir, "lfc_vs_GC_metodos.pdf"), p, width = 12, height = 4)
+p
+
+# same DEG with both analyses?
+overlap <- data.frame()
+for (k in names(res_all$limma_tmm)) {
+  a <- res_all$limma_tmm[[k]]
+  b <- res_all$edger_cqn[[k]][rownames(a), ]          # reorder b to the gene order of a
+  for (s in c("up", "down")) {
+    overlap <- rbind(overlap, data.frame(
+      contrast   = k, direction = s,
+      both       = sum(a$direction == s & b$direction == s),
+      only_limma = sum(a$direction == s & b$direction != s),
+      only_cqn   = sum(a$direction != s & b$direction == s),
+      r_logFC    = round(cor(a$logFC, b$logFC), 3)))   # Pearson, all genes
+  }
+}
+overlap
+```
+
+> Con TMM, el log2FC aumenta con el GC del gen en GSE86491 (Spearman 0,30): las biopsias proliferativas, con menor GC de librería, infrarrepresentan los genes ricos en GC, y por eso estos parecen subir en la ventana. En GSE114296 la inclinación es mucho menor y solo aparece frente al control, no entre los 8 y los 3 días. Con cqn desaparece en los cuatro contrastes (Spearman entre -0,036 y 0,013).
+>
+> Aun así, los dos análisis dan casi la misma imagen: la correlación del log2FC supera 0,95 en todos los contrastes, y de los DEG de limma-voom siguen siéndolo con cqn entre el 72 % (los que suben en GSE86491) y el 97 % (los que suben en D8_vs_D3). Las conclusiones sobre los 149 genes se comprobarán con las dos tablas.
+
+## Guardar resultados
+
+```{r}
+#| label: save
+de_tables <- list()
+for (m in names(res_all)) {
+  de_tables[[m]] <- list()
+  for (k in names(res_all[[m]])) {
+    tt <- res_all[[m]][[k]]
+    se <- if (k == "GSE86491") se86 else se114
+    tt$gene_name <- NULL                                  # re-added below for all tables
+    tt$sig <- NULL                                        # 'direction' already holds it
+    tt <- data.frame(gene_id   = rownames(tt),
+                     gene_name = rowData(se)$gene_name[match(rownames(tt), rownames(se))],
+                     tt, row.names = NULL)
+    de_tables[[m]][[k]] <- tt
+    write_csv(tt, here(params$out_dir, paste0("DE_", k, "_", m, ".csv")))
+  }
+}
+write_csv(overlap, here(params$out_dir, "overlap_TMM_cqn.csv"))
+saveRDS(list(tables = de_tables, params = params), here(params$out_dir, "de_results.rds"))
+sapply(de_tables, function(l) sapply(l, nrow))
+```
+
+> Se guardan las 8 tablas completas (`DE_<contraste>_<análisis>.csv`), con todas las filas del universo filtrado, la tabla de solapamiento (`overlap_TMM_cqn.csv`) y un `de_results.rds` con todas las tablas y los umbrales usados. Para el test de Fisher basta la columna `direction`.
+
+## Conclusiones
+
+### Genes diferenciales
+
+| Estudio | Comparación | Suben | Bajan | Genes destacados | ¿Fiable? |
+|---|---|---:|---:|---|---|
+| GSE86491 | Ventana frente a proliferativa | 1749 | 1334 | *ZBTB16* (inducido por progesterona) | Sí, diseño pareado por donante |
+| GSE114296 | 3 días frente a control | 3252 | 2735 | *PAPPA*, *DCN*, *IL1R1*, *IGF2* | Con cautela: incluye el lote y el medio |
+| GSE114296 | 8 días frente a control | 3221 | 2832 | *PAPPA*, *DCN*, *IL1R1*, *IGF2* | Con cautela: incluye el lote y el medio |
+| GSE114296 | 8 frente a 3 días | 1493 | 1377 | *PRL* (Gellersen y Brosens, 2014), *IGF2*, *BMP2* | Sí, mismo medio y secuenciador |
+
+FDR < 0,05 y |log2FC| > 1. El número de DEG no es comparable entre estudios: la línea celular varía menos que las biopsias y sus librerías son más profundas.
+
+### Sesgo de GC
+
+| Comparación | Correlación log2FC-GC con TMM | DEG que se mantienen con cqn (suben / bajan) |
+|---|---|---|
+| Ventana frente a proliferativa | 0,30 | 72 % / 87 % |
+| 3 días frente a control | Débil | 75 % / 93 % |
+| 8 días frente a control | Débil | 84 % / 92 % |
+| 8 frente a 3 días | No hay | 97 % / 88 % |
+
+Con cqn la correlación con el GC desaparece en los cuatro contrastes (Spearman entre -0,036 y 0,013), y la del log2FC entre los dos análisis supera 0,95. En GSE86491 el sesgo parece técnico, pero coincide en parte con la fase.
+
+::: {.callout-important}
+## Para el test de Fisher
+Se usan las dos tablas: limma-voom con TMM (análisis principal) y edgeR con cqn (sensibilidad). Una conclusión solo es firme si se mantiene en ambas. En GSE114296, la comparación más fiable es la de 8 frente a 3 días.
+:::
+
+## Información de la sesión
+
+```{r}
+#| label: session-info
+si <- sessionInfo()
+si$BLAS   <- basename(si$BLAS)      # file name only, without the local path
+si$LAPACK <- basename(si$LAPACK)
+si
+```

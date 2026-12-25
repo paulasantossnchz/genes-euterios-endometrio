@@ -1,0 +1,32 @@
+# Referencias {.unnumbered}
+
+- Benjamini Y, Speed TP (2012). Summarizing and correcting the GC content bias in high-throughput sequencing. *Nucleic Acids Research* 40: e72. https://doi.org/10.1093/nar/gks001
+- Bulmer JN, Morrison L, Longfellow M, Ritson A, Pace D (1991). Granulated lymphocytes in human endometrium: histochemical and immunohistochemical studies. *Human Reproduction* 6: 791-798. https://doi.org/10.1093/oxfordjournals.humrep.a137430
+- Chen Y, Chen L, Lun ATL, et al. (2025). edgeR v4: powerful differential analysis of sequencing data with expanded functionality and improved support for small counts and larger datasets. *Nucleic Acids Research* 53: gkaf018. https://doi.org/10.1093/nar/gkaf018
+- Critchley HOD, Maybin JA, Armstrong GM, Williams ARW (2020). Physiology of the endometrium and regulation of menstruation. *Physiological Reviews* 100: 1149-1179. https://doi.org/10.1152/physrev.00031.2019
+- Emera D, Romero R, Wagner G (2012). The evolution of menstruation: a new model for genetic assimilation: explaining molecular origins of maternal responses to fetal invasiveness. *BioEssays* 34: 26-35. https://doi.org/10.1002/bies.201100099
+- Ewels PA, Peltzer A, Fillinger S, et al. (2020). The nf-core framework for community-curated bioinformatics pipelines. *Nature Biotechnology* 38: 276-278. https://doi.org/10.1038/s41587-020-0439-x
+- Gellersen B, Brosens JJ (2014). Cyclic decidualization of the human endometrium in reproductive health and failure. *Endocrine Reviews* 35: 851-905. https://doi.org/10.1210/er.2014-1045
+- Hansen KD, Irizarry RA, Wu Z (2012). Removing technical variability in RNA-seq data using conditional quantile normalization. *Biostatistics* 13: 204-216. https://doi.org/10.1093/biostatistics/kxr054
+- Illumina (s. f.). FASTQ files. *BaseSpace Sequence Hub Help Center*. https://help.basespace.illumina.com/files-used-by-basespace/fastq-files
+- Krikun G, Mor G, Alvero A, et al. (2004). A novel immortalized human endometrial stromal cell line with normal progestational response. *Endocrinology* 145: 2291-2296. https://doi.org/10.1210/en.2003-1606
+- Law CW, Chen Y, Shi W, Smyth GK (2014). voom: precision weights unlock linear model analysis tools for RNA-seq read counts. *Genome Biology* 15: R29. https://doi.org/10.1186/gb-2014-15-2-r29
+- Love MI, Huber W, Anders S (2014). Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. *Genome Biology* 15: 550. https://doi.org/10.1186/s13059-014-0550-8
+- Marinić M, Mika K, Chigurupati S, Lynch VJ (2021). Evolutionary transcriptomics implicates HAND2 in the origins of implantation and regulation of gestation length. *eLife* 10: e61257. https://doi.org/10.7554/eLife.61257
+- Moll R, Divo M, Langbein L (2008). The human keratins: biology and pathology. *Histochemistry and Cell Biology* 129: 705-733. https://doi.org/10.1007/s00418-008-0435-6
+- Murata H, Tanaka S, Okada H (2022). The regulators of human endometrial stromal cell decidualization. *Biomolecules* 12: 1275. https://doi.org/10.3390/biom12091275
+- nf-core/fetchngs: https://doi.org/10.5281/zenodo.5070524
+- Nygaard V, Rødland EA, Hovig E (2016). Methods that remove batch effects while retaining group differences may lead to exaggerated confidence in downstream analyses. *Biostatistics* 17: 29-39. https://doi.org/10.1093/biostatistics/kxv027
+- Risso D, Schwartz K, Sherlock G, Dudoit S (2011). GC-content normalization for RNA-Seq data. *BMC Bioinformatics* 12: 480. https://doi.org/10.1186/1471-2105-12-480
+- Ritchie ME, Phipson B, Wu D, et al. (2015). limma powers differential expression analyses for RNA-sequencing and microarray studies. *Nucleic Acids Research* 43: e47. https://doi.org/10.1093/nar/gkv007
+- Robinson MD, McCarthy DJ, Smyth GK (2010). edgeR: a Bioconductor package for differential expression analysis of digital gene expression data. *Bioinformatics* 26: 139-140. https://doi.org/10.1093/bioinformatics/btp616
+- Robinson MD, Oshlack A (2010). A scaling normalization method for differential expression analysis of RNA-seq data. *Genome Biology* 11: R25. https://doi.org/10.1186/gb-2010-11-3-r25
+- Rytkönen KT, Erkenbrack EM, Poutanen M, et al. (2019). Decidualization of human endometrial stromal fibroblasts is a multiphasic process involving distinct transcriptional programs. *Reproductive Sciences* 26: 323-336. https://doi.org/10.1177/1933719118802056 (GSE114296)
+- Shi L, Jones WD, Jensen RV, et al. (2008). The balance of reproducibility, sensitivity, and specificity of lists of differentially expressed genes in microarray studies. *BMC Bioinformatics* 9 (Suppl 9): S10. https://doi.org/10.1186/1471-2105-9-S9-S10
+- Sigurgeirsson B, Åmark H, Jemt A, et al. (2017). Comprehensive RNA sequencing of healthy human endometrium at two time points of the menstrual cycle. *Biology of Reproduction* 96: 24-33. https://doi.org/10.1095/biolreprod.116.142547 (GSE86491)
+- Szklarczyk D, Kirsch R, Koutrouli M, et al. (2023). The STRING database in 2023: protein-protein association networks and functional enrichment analyses for any sequenced genome of interest. *Nucleic Acids Research* 51: D638-D646. https://doi.org/10.1093/nar/gkac1000
+- Talbi S, Hamilton AE, Vo KC, et al. (2006). Molecular phenotyping of human endometrium distinguishes menstrual cycle phases and underlying biological processes in normo-ovulatory women. *Endocrinology* 147: 1097-1121. https://doi.org/10.1210/en.2005-1076
+- Teh WT, Chung J, Holdsworth-Carson SJ, et al. (2023). A molecular staging model for accurately dating the endometrial biopsy. *Nature Communications* 14: 6222. https://doi.org/10.1038/s41467-023-41979-z (GSE234368)
+- Uhlén M, Fagerberg L, Hallström BM, et al. (2015). Tissue-based map of the human proteome. *Science* 347: 1260419. https://doi.org/10.1126/science.1260419
+- Wilcox AJ, Baird DD, Weinberg CR (1999). Time of implantation of the conceptus and loss of pregnancy. *New England Journal of Medicine* 340: 1796-1799. https://doi.org/10.1056/NEJM199906103402304
+- Yu G, Wang LG, Han Y, He QY (2012). clusterProfiler: an R package for comparing biological themes among gene clusters. *OMICS: A Journal of Integrative Biology* 16: 284-287. https://doi.org/10.1089/omi.2011.0118

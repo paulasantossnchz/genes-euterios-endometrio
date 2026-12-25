@@ -1,0 +1,165 @@
+---
+title: "Análisis funcional y red de los genes euterios"
+format: html
+---
+
+## Objetivo
+
+Describir la función de los genes euterios diferenciales en GSE234368 (52) agrupados por la fase de máxima expresión: Gene Ontology por bloques y red de interacción en STRING.
+
+## Preparación
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_knit$set(root.dir = here::here())
+```
+
+### Parámetros
+
+```{r}
+#| label: params
+params <- list(
+  dir_04     = "output/04_GSE234368",
+  dir_05     = "output/05_fisher",
+  genes_file = "data/mapeo_149.csv",
+  out_dir    = "output/06_funcional"
+)
+dir.create(here::here(params$out_dir), recursive = TRUE, showWarnings = FALSE)
+```
+
+### Paquetes
+
+```{r}
+#| label: libraries
+#| message: false
+library(clusterProfiler)       # compareCluster, enrichGO
+library(tidyverse)             # dplyr, ggplot2, readr
+library(here)                  # paths relative to the project root
+library(ggraph)                # network plots (on top of igraph)
+source(here("config/colors_config.R"))   # colours and theme of all the plots
+# STRINGdb and igraph are called with ::
+# org.Hs.eg.db is called with ::
+
+# show the plot in the HTML and save it as PDF
+save_plot <- function(p, name, width = 7, height = 5) {
+  ggsave(here(params$out_dir, name), p, width = width, height = height)
+  p
+}
+```
+
+## Datos
+
+```{r}
+#| label: load
+genes149 <- read_csv(here(params$genes_file), show_col_types = FALSE)
+de_arr   <- readRDS(here(params$dir_04, "de_results_GSE234368.rds"))          # arrays: de[[contrast]], stage_means
+peaks    <- read_csv(here(params$dir_05, "eutherian_peak_stage.csv"), show_col_types = FALSE)
+
+univ_eu <- intersect(genes149$ensembl, de_arr$de$late_vs_mid$gene_id)   # eutherian genes measured on the array
+length(univ_eu)                                                          # expected: 133
+
+peaks <- peaks %>%
+  mutate(block = case_when(str_detect(peak, "Prolif")      ~ "Proliferativa",
+                           peak == "Sec. tardía"           ~ "Secretora tardía",
+                           str_detect(peak, "Sec")         ~ "Ventana",          # early + mid secretory (4 genes)
+                           TRUE                            ~ "Menstrual"),
+         go_block = if_else(block %in% c("Ventana", "Secretora tardía"),
+                            "Secretora", block))                         # GO: 3 blocks (window has too few genes)
+count(peaks, block)                                                      # network colours, expected: 20 / 4 / 11 / 17
+count(peaks, go_block)                                                   # GO blocks, expected: 20 / 15 / 17
+```
+
+## Gene Ontology
+
+```{r}
+#| label: go-blocks
+go_cmp <- compareCluster(gene_id ~ go_block, data = peaks, fun = "enrichGO",
+                         OrgDb = org.Hs.eg.db::org.Hs.eg.db, keyType = "ENSEMBL", ont = "BP",
+                         universe = univ_eu, minGSSize = 5,
+                         pvalueCutoff = 1, qvalueCutoff = 1, readable = TRUE)  # keep all terms, filter later
+
+as.data.frame(go_cmp) %>%
+  group_by(Cluster) %>% slice_min(p.adjust, n = 3, with_ties = FALSE) %>%
+  select(Cluster, Description, GeneRatio, BgRatio, p.adjust, geneID)
+```
+
+> De los 133 euterios medidos en el array, 130 tienen anotación en GO (procesos biológicos). **Ningún término es significativo** (p.adjust mínimo 0,63): con tan pocos genes por bloque y un fondo tan pequeño, el test no tiene potencia. El resultado es descriptivo.
+>
+> En la proliferativa sale ciclo celular (*mitotic cell cycle*, con *ANLN*, *CDKN3*, *CEP55* y *PTCH1*), coherente con el Fisher sin genes de ciclo celular. En la menstrual salen la adhesión celular y el sistema inmunitario, que reúne más de la mitad del bloque frente a un tercio de los euterios; son genes de leucocitos (*CD86*, *CSF3R*, *HCK*, *FYB1*, *CYTIP*). La secretora no tiene un tema claro: hay algo de metabolismo lipídico (*ACACB*, *IP6K3*, *INPP5D*) y de regulación de la proliferación (*HAND2*, *PTGER2*, *RIPOR2*, *P3H2*, *INPP5D*).
+>
+> Los bloques reproducen lo que ya mostraban los perfiles y no añaden funciones nuevas.
+
+## Red de STRING
+
+```{r}
+#| label: fig-a06-red
+#| fig-cap: 'Red de interacciones de STRING entre los genes euterios que cambian en GSE234368. Solo aparecen los 24 que tienen alguna interacción (confianza de 0,4 o más). El color indica la fase en la que más se expresa cada gen. Cuanto más gruesa es la línea, más fiable es la interacción.'
+string_db <- STRINGdb::STRINGdb$new(version = "12.0", species = 9606, score_threshold = 400,
+                                    input_directory = here("data"))       # downloads STRING files once and caches them
+mapped <- string_db$map(as.data.frame(peaks), "symbol", removeUnmappedRows = TRUE)
+nrow(mapped)                                                               # genes found in STRING (of 52)
+
+edges <- string_db$get_interactions(mapped$STRING_id) %>% distinct(from, to, .keep_all = TRUE)
+net <- igraph::graph_from_data_frame(edges, directed = FALSE,
+                                     vertices = select(mapped, STRING_id, symbol, block, peak))
+c(nodes = igraph::vcount(net), edges = igraph::ecount(net))
+sort(igraph::V(net)$symbol[igraph::degree(net) == 0])                     # genes without interactions
+net_conn <- igraph::delete_vertices(net, igraph::degree(net) == 0)        # plot only connected genes
+
+set.seed(1)                                                                # fixed layout
+p <- ggraph(net_conn, layout = "fr") +
+  geom_edge_link(aes(width = combined_score), colour = "#B8C0C2", alpha = 0.7) +
+  scale_edge_width(range = c(0.5, 2.5), guide = "none") +
+  geom_node_point(aes(fill = block), shape = 21, size = 9, colour = col_ink) +
+  geom_node_text(aes(label = symbol), repel = TRUE, size = 4.5, fontface = "italic", colour = col_ink,
+                 bg.colour = "white", bg.r = 0.15,                         # white outline, readable on dark nodes
+                 point.padding = unit(0.5, "lines")) +                     # keep labels off the points
+  scale_fill_manual(values = pal_block,
+                    breaks = c("Proliferativa", "Ventana", "Secretora tardía", "Menstrual")) +  # cycle order
+  labs(title = "Red STRING de los euterios diferenciales (GSE234368)", fill = "Fase de máximo") +
+  theme_void(base_size = 14) +                                             # larger title and legend
+  theme(plot.margin = margin(10, 10, 10, 10), text = element_text(colour = col_ink))                              # title not cut at the edge
+save_plot(p, "red_string.pdf", width = 8, height = 7)
+ggsave(here(params$out_dir, "red_string.png"), p, width = 8, height = 7, dpi = 300)
+```
+
+> De los 52 euterios, 24 tienen alguna interacción en STRING (confianza ≥ 0,4; 27 aristas); el resto queda aislado.
+>
+> Se ven dos módulos. El de ciclo celular lo forman *PLK4*, *CDKN3*, *CEP55*, *ANLN* y *DSCC1*, todos con máximo en la proliferativa y muy conectados entre sí. El de leucocitos, centrado en *HCK*, une genes con máximo en la menstrual (*HCK*, *CD86*, *FYB*, *CSF3R*, *ALOX5*, *CYTIP*, *CYTH4*) y en la secretora tardía (*IL2RB*, *CTSW*, *INPP5D*, *DOK2*). Que estén en un mismo módulo indica que sus proteínas interactúan, no que su expresión se regule a la vez.
+>
+> *HAND2* (ventana) solo se une a *PTCH1* y *HOXD11*, fuera del módulo inmunitario. Hay además dos grupos menores: *SRPX2*, *FMOD* y *HLF* (matriz extracelular), y *ACACB* con *PFKM* (metabolismo).
+>
+> En la figura, el color «Ventana» agrupa cuatro genes: los tres con máximo en la secretora media y *TMEM154*, que lo tiene en la secretora temprana.
+
+## Guardar resultados
+
+```{r}
+#| label: save
+write_csv(as.data.frame(go_cmp), here(params$out_dir, "go_bloques.csv"))      # all GO terms per block, not filtered
+write_csv(igraph::as_data_frame(net, what = "edges"), here(params$out_dir, "string_aristas.csv"))
+list.files(here(params$out_dir))
+```
+
+## Conclusiones
+
+| Análisis | Qué sale | Cómo leerlo |
+|---|---|---|
+| Enriquecimiento GO de los bloques frente al resto de euterios | Ningún término significativo | Esta parte es descriptiva |
+| Términos que aparecen | Ciclo celular en la proliferativa; leucocitos en la menstrual | Coinciden con los perfiles de expresión |
+| Red de STRING (52 genes) | Algo menos de la mitad tiene alguna interacción | Dos módulos principales: ciclo celular y leucocitos |
+
+::: {.callout-important}
+## Idea principal
+El módulo de leucocitos une genes de la secretora tardía y de la menstrual: buena parte de los euterios que se expresan al final del ciclo son genes inmunitarios. La red no dice si suben porque llegan más leucocitos o porque cada célula los expresa más.
+:::
+
+## Información de la sesión
+
+```{r}
+#| label: session-info
+si <- sessionInfo()
+si$BLAS   <- basename(si$BLAS)      # file name only, without the local path
+si$LAPACK <- basename(si$LAPACK)
+si
+```

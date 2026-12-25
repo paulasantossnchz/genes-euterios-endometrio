@@ -1,0 +1,25 @@
+# Datos
+
+Se analizan tres estudios públicos de GEO (@tbl-datos). Los dos de biopsias cubren el ciclo, y el tercero, en células, sirve de apoyo (@fig-datos).
+
+Para encontrarlos se buscaron primero en PubMed artículos sobre el endometrio. De los que interesaban se tomó la referencia de sus datos (el identificador GSE), se buscó en GEO y se revisaron por encima los metadatos y el diseño del experimento.
+
+Cada uno cubre una parte de la pregunta. GSE86491 tiene biopsias de la fase proliferativa y de la ventana de las mismas mujeres. GSE234368 incluye la secretora tardía, la fase que hace falta para probar la hipótesis. GSE114296 permite ver qué ocurre en el estroma solo, sin los demás tipos celulares de una biopsia. Se descartó GSE4888 (Talbi et al., 2006), el estudio que usan Marinić et al. (2021) para ver *HAND2* en el ciclo, porque casi todas sus muestras de la secretora tardía proceden de histerectomías, y la cirugía activa genes inflamatorios que podrían sesgar los resultados.
+
+| Estudio | BioProject | Muestras | Runs | Librería | Uso |
+|---|---|---|---|---|---|
+| GSE86491 (Sigurgeirsson et al., 2017) | PRJNA342633 | 14 (GSM2304489 a GSM2304502): 7 mujeres, biopsia proliferativa y en ventana de implantación | 14 | paired-end | Ventana de implantación frente a proliferativa |
+| GSE234368 (Teh et al., 2023) | - | 290 biopsias de 7 lotes | - | microarray Illumina HumanHT-12 v4 (GPL10558) | Secretora media y tardía frente a proliferativa media, secretora tardía frente a media |
+| GSE114296 (Rytkönen et al., 2019) | PRJNA470821 | 8 (GSM3138931 a GSM3138938): 3 control, 3 a 3 días y 2 a 8 días | 10 | single-end | Decidualización in vitro (apoyo) |
+
+: Conjuntos de datos analizados. {#tbl-datos}
+
+![Situación de los tres estudios en el ciclo menstrual, con sus grupos y contrastes. En coral, el contraste que prueba la hipótesis. GSE114296 es un cultivo celular y no corresponde a días del ciclo.](figuras/ciclo_estudios.png){#fig-datos}
+
+Cada estudio tiene características propias que condicionan el análisis:
+
+- **GSE86491 y GSE114296** son RNA-seq y se reprocesan desde las lecturas crudas, para que compartan genoma, anotación y método de cuantificación.
+- **GSE234368** son microarrays. Se parte de la matriz sin normalizar, porque la procesada ya está corregida por lote y el lote está parcialmente confundido con la fase (@sec-metodos-234368).
+- **GSE114296** es una sola línea celular y con el lote de secuenciación confundido con el control. Su contraste más fiable es 8 frente a 3 días. Además, en GEO tiene intercambiadas las condiciones de cuatro muestras, que se corrigen en el análisis (@sec-exploracion).
+
+Los archivos y runs usados de cada estudio se detallan en la @sec-anexo-datos.

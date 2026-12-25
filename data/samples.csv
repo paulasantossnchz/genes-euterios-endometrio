@@ -1,0 +1,23 @@
+gsm,study,donor,condition,layout,title,runs,experiment,biosample,instrument,avg_spot_len,total_bases,geo_label,tissue_or_cell_line
+GSM2304489,GSE86491,,proliferative,PAIRED,TissueSample_01_totalRNA,SRR4176788,SRX2141395,SAMN05733299,Illumina HiSeq 2500,252,9280245996,TP1 (proliferative phase),Endometrium
+GSM2304490,GSE86491,,implantation_window,PAIRED,TissueSample_02_totalRNA,SRR4176789,SRX2141396,SAMN05733298,Illumina HiSeq 2500,252,9609568668,TP2 (7-9 days after ovulation),Endometrium
+GSM2304491,GSE86491,,proliferative,PAIRED,TissueSample_03_totalRNA,SRR4176790,SRX2141397,SAMN05733297,Illumina HiSeq 2500,252,9941347584,TP1 (proliferative phase),Endometrium
+GSM2304492,GSE86491,,implantation_window,PAIRED,TissueSample_04_totalRNA,SRR4176791,SRX2141398,SAMN05733296,Illumina HiSeq 2500,252,9811195380,TP2 (7-9 days after ovulation),Endometrium
+GSM2304493,GSE86491,,proliferative,PAIRED,TissueSample_05_totalRNA,SRR4176792,SRX2141399,SAMN05733295,Illumina HiSeq 2500,252,9677494764,TP1 (proliferative phase),Endometrium
+GSM2304494,GSE86491,,implantation_window,PAIRED,TissueSample_06_totalRNA,SRR4176793,SRX2141400,SAMN05733294,Illumina HiSeq 2500,252,8778818916,TP2 (7-9 days after ovulation),Endometrium
+GSM2304495,GSE86491,,proliferative,PAIRED,TissueSample_07_totalRNA,SRR4176794,SRX2141401,SAMN05733293,Illumina HiSeq 2500,252,9512074404,TP1 (proliferative phase),Endometrium
+GSM2304496,GSE86491,,implantation_window,PAIRED,TissueSample_08_totalRNA,SRR4176795,SRX2141402,SAMN05733332,Illumina HiSeq 2500,252,10093560624,TP2 (7-9 days after ovulation),Endometrium
+GSM2304497,GSE86491,,proliferative,PAIRED,TissueSample_09_totalRNA,SRR4176796,SRX2141403,SAMN05733331,Illumina HiSeq 2500,252,9617098680,TP1 (proliferative phase),Endometrium
+GSM2304498,GSE86491,,implantation_window,PAIRED,TissueSample_10_totalRNA,SRR4176797,SRX2141404,SAMN05733330,Illumina HiSeq 2500,252,10286431092,TP2 (7-9 days after ovulation),Endometrium
+GSM2304499,GSE86491,,proliferative,PAIRED,TissueSample_11_totalRNA,SRR4176798,SRX2141405,SAMN05733329,Illumina HiSeq 2500,252,9928829736,TP1 (proliferative phase),Endometrium
+GSM2304500,GSE86491,,implantation_window,PAIRED,TissueSample_12_totalRNA,SRR4176799,SRX2141406,SAMN05733328,Illumina HiSeq 2500,252,9627889320,TP2 (7-9 days after ovulation),Endometrium
+GSM2304501,GSE86491,,proliferative,PAIRED,TissueSample_13_totalRNA,SRR4176800,SRX2141407,SAMN05733327,Illumina HiSeq 2500,252,9597992796,TP1 (proliferative phase),Endometrium
+GSM2304502,GSE86491,,implantation_window,PAIRED,TissueSample_14_totalRNA,SRR4176801,SRX2141408,SAMN05733326,Illumina HiSeq 2500,252,9644412708,TP2 (7-9 days after ovulation),Endometrium
+GSM3138931,GSE114296,,control,SINGLE,ESF_1,SRR7142614,SRX4063380,SAMN09111893,Illumina Genome Analyzer II,76,2433977064,endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138932,GSE114296,,control,SINGLE,ESF_2,SRR7142615,SRX4063381,SAMN09111892,Illumina Genome Analyzer II,76,2412402412,endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138933,GSE114296,,control,SINGLE,ESF_3,SRR7142616,SRX4063382,SAMN09111891,Illumina Genome Analyzer II,76,3867752024,endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138934,GSE114296,,decidualized_3d,SINGLE,DSC3days_1,SRR7142617,SRX4063383,SAMN09111890,Illumina Genome Analyzer II,76,3745471596,3 days in vitro decidualized endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138935,GSE114296,,decidualized_3d,SINGLE,DSC3days_2,SRR7142618,SRX4063384,SAMN09111889,Illumina Genome Analyzer II,76,3529730928,3 days in vitro decidualized endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138936,GSE114296,,decidualized_3d,SINGLE,DSC3days_3,SRR7142619,SRX4063385,SAMN09111888,Illumina Genome Analyzer II,76,3387329652,3 days in vitro decidualized endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138937,GSE114296,,decidualized_8d,SINGLE,DSC8days_1,SRR7142620;SRR7142621,SRX4063386,SAMN09111887,Illumina Genome Analyzer II,76,2930598076,8 days in vitro decidualized endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
+GSM3138938,GSE114296,,decidualized_8d,SINGLE,DSC8days_2,SRR7142622;SRR7142623,SRX4063387,SAMN09111886,Illumina Genome Analyzer II,76,3015743384,8 days in vitro decidualized endometrial stromal fibroblast (ATCC: CRL-4003) grown in culture,CRL-4003
