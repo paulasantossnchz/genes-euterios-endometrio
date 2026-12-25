@@ -53,3 +53,7 @@ Cada test se repite con el otro umbral de log2FC y, en RNA-seq, también con las
 Para cada euterio diferencial en GSE234368 se toma su expresión media en las siete fases, ajustada por lote y edad, y se le asigna la fase de máxima expresión.
 
 Con esos genes, agrupados por fase, se hace un análisis de sobrerrepresentación de Gene Ontology con clusterProfiler (Yu et al., 2012) y se dibuja su red de interacciones con STRING v12.0 (Szklarczyk et al., 2023; confianza ≥ 0,4). El código está en `analysis/06_funcional.qmd`.
+
+## Uso de inteligencia artificial
+
+Se ha usado Claude (Anthropic) como apoyo para escribir y revisar el código, corregir la redacción y montar el book. El código LaTeX de los esquemas (@fig-datos y @fig-resumen) también se ha generado con Claude. La autora ha revisado el contenido y es responsable de él.

@@ -1,0 +1,106 @@
+% Resumen de los resultados y las conclusiones.
+% Compilar: pdflatex resumen_conclusiones.tex
+% Mismas columnas y colores que ciclo_estudios.tex (el día d ocupa de d-1 a d).
+% Cifras: output/05_fisher/ (eutherian_peak_stage.csv, fisher_res.csv y eutherian_deg.csv).
+\documentclass[border=8pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\definecolor{menst}{HTML}{AA3656}
+\definecolor{prolif}{HTML}{E0A526}
+\definecolor{secT}{HTML}{86CFCB}
+\definecolor{secM}{HTML}{2A9D96}
+\definecolor{secL}{HTML}{08323C}
+\definecolor{coral}{HTML}{D9553A}   % suben
+\definecolor{azul}{HTML}{2A5F95}    % bajan
+\definecolor{gris}{HTML}{9AA5AB}
+\definecolor{tinta}{HTML}{1D2D35}
+
+\tikzset{
+  fila/.style={font=\bfseries\large, anchor=north west, text=tinta, align=left},
+  sub/.style={font=\small, anchor=north west, text=tinta, align=left},
+  nota/.style={font=\small, text=tinta, align=center},
+  caja/.style={rounded corners=6pt, line width=1pt},
+  sube/.style={-{Stealth[length=4mm]}, line width=2.6pt, coral},
+  baja/.style={-{Stealth[length=4mm]}, line width=2.6pt, azul},
+}
+
+% un punto por gen, en filas de 5 (una fila sola va centrada): {centro}{y de la fila de abajo}{n}{color}
+\newcommand{\genes}[4]{%
+  \pgfmathsetmacro\m{(min(#3,5)-1)/2}
+  \foreach \i in {1,...,#3}{
+    \pgfmathtruncatemacro\f{int((\i-1)/5)}
+    \pgfmathtruncatemacro\c{\i-1-5*\f}
+    \fill[#4] ({#1+(\c-\m)*.62},{#2+\f*.5}) circle[radius=.19cm];}}
+
+\hyphenpenalty=10000 \exhyphenpenalty=10000
+\begin{document}
+\begin{tikzpicture}[x=.8cm, y=1cm, line cap=round, line join=round]
+
+% ---------- Columnas y fases ----------
+\foreach \a/\b/\c in {0/4/menst, 4/14/prolif, 14/19/secT, 19/24/secM, 24/28/secL}{
+  \fill[\c!11] (\a+.05,5.95) rectangle (\b-.05,13);
+  \fill[\c, rounded corners=3pt] (\a+.05,13.1) rectangle (\b-.05,13.75);}
+\foreach \x/\c/\t in {2/white/Menstrual, 9/tinta/Proliferativa, 16.5/tinta/Secretora temprana,
+                      21.5/tinta/Secretora media, 26/white/Secretora tardía}
+  \node[text=\c, font=\small\bfseries] at (\x,13.42) {\t};
+\node[font=\small\bfseries, text=secM!60!black] at (21.5,14.05) {ventana de implantación};
+
+% ---------- 1. Fase de máxima expresión ----------
+\node[fila] at (-7.6,12.8) {1. ¿Dónde se expresan más?};
+\node[sub] at (-7.6,12.2) {52 genes euterios que cambian\\en GSE234368. Un punto es un gen.\\Debajo, los grupos que destacan};
+\genes{2}{10.3}{17}{menst}
+\genes{9}{10.3}{20}{prolif}
+\genes{16.5}{10.3}{1}{secT}
+\genes{21.5}{10.3}{3}{secM}
+\genes{26}{10.3}{11}{secL}
+\foreach \x/\n in {2/17, 9/20, 16.5/1, 21.5/3, 26/11}
+  \node[font=\bfseries\large, text=tinta] at (\x,12.55) {\n};
+\node[nota] at (2,9.35)    {leucocitos y\\remodelación};
+\node[nota] at (9,9.35)    {ciclo celular};
+\node[nota] at (21.5,9.35) {\textit{HAND2},\\\textit{IP6K3}, \textit{SGSM1}};
+\node[nota] at (26,9.35)   {células NK y\\otros leucocitos};
+
+% ---------- 2. Cambios entre fases ----------
+\draw[tinta!30] (-7.6,8.6) -- (28,8.6);
+\node[fila] at (-7.6,8.35) {2. ¿Qué cambia entre fases?};
+\node[sub] at (-7.6,7.75) {Euterios observados frente a los\\esperados por azar (test de Fisher)};
+\draw[baja] (9,6.6) -- (21.1,6.6);
+\node[nota, font=\bfseries, text=azul] at (15,7.75) {Al entrar en la ventana, bajan};
+\node[nota] at (15,7.15) {26 frente a 10,1 (GSE86491) \quad 20 frente a 10,4 (GSE234368)};
+\draw[sube] (21.9,6.6) -- (26.4,6.6);
+\node[nota, font=\bfseries, text=coral] at (24,7.75) {Después, suben};
+\node[nota] at (24,7.15) {17 frente a 3,7};
+\foreach \x in {9,21.5,26.9} \fill[tinta] (\x,6.6) circle[radius=.1cm];
+
+% ---------- 3. Los 17 que suben ----------
+\draw[tinta!30] (-7.6,5.95) -- (28,5.95);
+\node[fila] at (-7.6,5.7) {3. ¿Quiénes son los 17?};
+\node[sub] at (-7.6,5.1) {Según lo que hacen en células del\\estroma decidualizadas in vitro\\(GSE114296)};
+\foreach \i in {0,...,5} \fill[coral] (1.6+\i*.85,5.3) circle[radius=.24cm];
+\foreach \i in {0,...,7} \fill[secL] (10.4+\i*.85,5.3) circle[radius=.24cm];
+\foreach \i in {0,...,2} \fill[gris] (22.8+\i*.85,5.3) circle[radius=.24cm];
+\node[nota, anchor=north] at (3.7,4.95)   {\textbf{6 suben también in vitro}\\candidatos del estroma: \textit{SRPX2}, \textit{MMP7},\\\textit{PTPRE}, \textit{RIPOR2}, \textit{CYP26B1}, \textit{P3H2}};
+\node[nota, anchor=north] at (13.4,4.95)  {\textbf{8 apenas se expresan in vitro}\\pueden venir de otras células,\\como los leucocitos};
+\node[nota, anchor=north] at (23.65,4.95) {\textbf{3 no suben in vitro}\\\textit{CYTIP}, \textit{FOSB}, \textit{ACACB}};
+
+% ---------- Conclusión y aportación ----------
+\draw[caja, draw=coral, fill=coral!7] (-7.6,-.45) rectangle (9.8,2.9);
+\node[anchor=north west, font=\bfseries\large, text=coral] at (-7.2,2.65) {Qué se concluye};
+\node[anchor=north west, text=tinta, align=flush left, text width=13.1cm] at (-7.2,1.95) {%
+  \textbf{La hipótesis se apoya solo en parte.} Hay euterios que suben en la secretora tardía,
+  cuando avanza la decidualización, pero los 149 genes no forman un único programa.\\[5pt]
+  \textbf{Queda abierto} si suben porque llegan más leucocitos o porque cada célula los expresa más,
+  y cuánto se debe al cambio hormonal.};
+\draw[caja, draw=secM, fill=secM!7] (10.4,-.45) rectangle (28,2.9);
+\node[anchor=north west, font=\bfseries\large, text=secM!70!black] at (10.8,2.65) {Qué aporta este trabajo};
+\node[anchor=north west, text=tinta, align=flush left, text width=13.2cm] at (10.8,1.95) {%
+  \textbf{Un mapa de los genes euterios en el ciclo}, con tres estudios públicos reanalizados.\\[5pt]
+  \textbf{Seis candidatos} al programa decidual del estroma, por comprobar en el laboratorio.\\[5pt]
+  \textbf{Un error detectado en GEO:} cuatro muestras de GSE114296 tienen la condición intercambiada.};
+\end{tikzpicture}
+\end{document}

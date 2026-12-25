@@ -1,5 +1,9 @@
 # Conclusiones
 
+La @fig-resumen reúne los resultados principales, lo que se concluye de ellos y lo que aporta el trabajo.
+
+![Resumen del trabajo. (1) Fase de máxima expresión de los 52 genes euterios que cambian en GSE234368. (2) Genes euterios que bajan de la proliferativa a la ventana y que suben de la secretora media a la tardía (GSE234368), frente a los esperados por azar. (3) Los 17 que suben, según su comportamiento entre los 3 y los 8 días de decidualización in vitro.](figuras/resumen_conclusiones.png){#fig-resumen}
+
 1. Los 149 genes euterios no se activan en una sola fase del ciclo. De los 133 que se pueden medir en GSE234368 cambian 52, y su máximo se reparte sobre todo entre la proliferativa, la secretora tardía y la menstrual.
 2. Los resultados apoyan la hipótesis solo en parte. Los genes euterios están sobrerrepresentados entre los que suben de la secretora media a la tardía, y ninguno baja, pero ese contraste recoge también el cambio hormonal y no solo la decidualización. Al entrar en la ventana de implantación lo están entre los que bajan, y 20 de los 52 que cambian tienen su máximo en la proliferativa.
 3. La subida no se puede atribuir solo a la decidualización del estroma, porque 9 de los 17 genes que suben están anotados como inmunitarios, 8 no se expresan lo suficiente en la línea estromal para evaluarlos y las biopsias no distinguen entre más leucocitos y más expresión por célula. Los seis que suben también in vitro son los mejores candidatos para estudiar el programa decidual, pero siguen siendo candidatos.
