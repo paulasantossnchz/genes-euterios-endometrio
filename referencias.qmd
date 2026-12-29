@@ -1,5 +1,6 @@
 # Referencias {.unnumbered}
 
+- Bellofiore N, Ellery SJ, Mamrot J, et al. (2017). First evidence of a menstruating rodent: the spiny mouse (*Acomys cahirinus*). *American Journal of Obstetrics and Gynecology* 216: 40.e1-40.e11. https://doi.org/10.1016/j.ajog.2016.07.041
 - Benjamini Y, Speed TP (2012). Summarizing and correcting the GC content bias in high-throughput sequencing. *Nucleic Acids Research* 40: e72. https://doi.org/10.1093/nar/gks001
 - Bulmer JN, Morrison L, Longfellow M, Ritson A, Pace D (1991). Granulated lymphocytes in human endometrium: histochemical and immunohistochemical studies. *Human Reproduction* 6: 791-798. https://doi.org/10.1093/oxfordjournals.humrep.a137430
 - Chen Y, Chen L, Lun ATL, et al. (2025). edgeR v4: powerful differential analysis of sequencing data with expanded functionality and improved support for small counts and larger datasets. *Nucleic Acids Research* 53: gkaf018. https://doi.org/10.1093/nar/gkaf018
@@ -11,6 +12,7 @@
 - Illumina (s. f.). FASTQ files. *BaseSpace Sequence Hub Help Center*. https://help.basespace.illumina.com/files-used-by-basespace/fastq-files
 - Krikun G, Mor G, Alvero A, et al. (2004). A novel immortalized human endometrial stromal cell line with normal progestational response. *Endocrinology* 145: 2291-2296. https://doi.org/10.1210/en.2003-1606
 - Law CW, Chen Y, Shi W, Smyth GK (2014). voom: precision weights unlock linear model analysis tools for RNA-seq read counts. *Genome Biology* 15: R29. https://doi.org/10.1186/gb-2014-15-2-r29
+- Li Q, Kannan A, DeMayo FJ, et al. (2011). The antiproliferative action of progesterone in uterine epithelium is mediated by Hand2. *Science* 331: 912-916. https://doi.org/10.1126/science.1197454
 - Love MI, Huber W, Anders S (2014). Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. *Genome Biology* 15: 550. https://doi.org/10.1186/s13059-014-0550-8
 - Marinić M, Mika K, Chigurupati S, Lynch VJ (2021). Evolutionary transcriptomics implicates HAND2 in the origins of implantation and regulation of gestation length. *eLife* 10: e61257. https://doi.org/10.7554/eLife.61257
 - Moll R, Divo M, Langbein L (2008). The human keratins: biology and pathology. *Histochemistry and Cell Biology* 129: 705-733. https://doi.org/10.1007/s00418-008-0435-6

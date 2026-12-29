@@ -38,7 +38,7 @@ De los 149 genes euterios se pueden evaluar 134 en GSE86491, 133 en GSE234368 y 
 
 ### Enriquecimiento
 
-**Entre la secretora media y la tardía suben 17 genes euterios, cuando por azar se esperarían 3,7 (OR 5,26), y no baja ninguno.** Es el contraste que prueba la hipótesis, y el resultado es firme (@fig-fisher).
+**Entre la secretora media y la tardía suben 17 genes euterios, cuando por azar se esperarían 3,7 (OR 5,26), y no baja ninguno.** Es el contraste que prueba la hipótesis, y el resultado es firme (@fig-fisher). En este estudio, sin embargo, el único análisis de sensibilidad es el cambio de umbral, y con |log2FC| > 1 el enriquecimiento se mantiene con solo 4 genes, frente a 0,8 esperados.
 
 ![Genes euterios que suben o bajan en cada contraste (punto relleno) frente a los esperados por azar (punto vacío), en el análisis principal (test exacto de Fisher). Cuanto más a la derecha queda el punto relleno del vacío, mayor es el enriquecimiento. En color, los resultados con FDR < 0,05 (coral si suben, azul si bajan), y en gris, los no significativos.](analysis/05_fisher_files/figure-html/fig-a05-esperado-1.png){#fig-fisher}
 
@@ -50,17 +50,17 @@ Todos los resultados significativos de la figura son firmes. Los odds ratio, sus
 
 ### Genes que suben en la secretora tardía
 
-De los 17 genes que suben, 9 están anotados como inmunitarios, y 6 suben también in vitro entre los 3 y los 8 días (@fig-subida). Estos seis (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2*) forman el componente estromal, porque en el cultivo solo hay estroma. Otros 8 no se expresan lo suficiente en esas células para evaluarlos.
+De los 17 genes que suben, 9 están anotados como inmunitarios y 6 suben también in vitro entre los 3 y los 8 días (@fig-subida). Cuatro cumplen las dos condiciones (*MMP7*, *PTPRE*, *RIPOR2* y *CYP26B1*), así que la anotación inmunitaria no implica que el gen se exprese solo en leucocitos. Estos seis (*SRPX2*, *MMP7*, *PTPRE*, *RIPOR2*, *CYP26B1* y *P3H2*) forman el componente estromal, porque en el cultivo solo hay estroma. Otros 8 no se expresan lo suficiente en esas células para evaluarlos.
 
 ![Los 17 genes euterios que suben de la secretora media a la tardía en GSE234368. Cuanto más larga es la línea, más sube el gen. El color indica qué le pasa in vitro entre los 3 y los 8 días, y el rombo, los anotados como inmunitarios en Gene Ontology.](analysis/05_fisher_files/figure-html/fig-a05-subida-1.png){#fig-subida}
 
 ### Genes que bajan en la ventana
 
-Al entrar en la ventana bajan 26 euterios en GSE86491 y 20 en GSE234368, con 9 en común. El que más baja en ambos es *MMP7*. Más o menos una cuarta parte son genes de ciclo celular, pero sin ellos el enriquecimiento se mantiene (OR 2,61 en GSE86491 y 1,90 en GSE234368). Pocos vuelven a subir en la secretora tardía; *MMP7* y *SRPX2* lo hacen tras bajar en los dos estudios. La lista de genes está en la @sec-anexo-fisher.
+Al entrar en la ventana bajan 26 euterios en GSE86491 y 20 en GSE234368, con 9 en común. El que más baja en ambos es *MMP7*. Más o menos una cuarta parte son genes de ciclo celular, pero sin ellos el enriquecimiento se mantiene (OR 2,61, IC 95 % 1,50-4,32, en GSE86491; OR 1,90, IC 95 % 1,02-3,30, en GSE234368, donde el resultado es más ajustado). Pocos vuelven a subir en la secretora tardía; *MMP7* y *SRPX2* lo hacen tras bajar en los dos estudios. La lista de genes está en la @sec-anexo-fisher.
 
 ### Perfil en el ciclo
 
-**Los genes euterios no se activan en una sola fase.** De los 52 que cambian en GSE234368, 20 tienen su máximo en la proliferativa, 11 en la secretora tardía y 17 en la menstrual. En la ventana de implantación solo hay 3: *HAND2*, *IP6K3* y *SGSM1* (@fig-fase). En *HAND2* la diferencia es mínima: sube al entrar en la ventana y sigue igual de alto en la secretora tardía (FDR = 0,96 entre las dos fases).
+**Los genes euterios no se activan en una sola fase.** De los 52 que cambian en GSE234368, 20 tienen su máximo en la proliferativa, 11 en la secretora tardía y 17 en la menstrual. En la ventana de implantación solo hay 3: *HAND2*, *IP6K3* y *SGSM1* (@fig-fase). El gen restante, *TMEM154*, lo tiene en la secretora temprana. En *HAND2* la diferencia es mínima: sube al entrar en la ventana y sigue igual de alto en la secretora tardía (FDR = 0,96 entre las dos fases). *IL15*, que no está entre los 149 genes pero está regulado por *HAND2* (Marinić et al., 2021), sigue el mismo patrón: sube al entrar en la ventana (log2FC = 2,14) y no cambia de forma significativa entre la secretora media y la tardía (FDR = 0,61).
 
 ![Número de genes euterios que tienen su máxima expresión en cada fase del ciclo, de los 52 que cambian en GSE234368.](analysis/05_fisher_files/figure-html/fig-a05-fase-1.png){#fig-fase}
 

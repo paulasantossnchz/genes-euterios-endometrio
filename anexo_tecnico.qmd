@@ -231,7 +231,7 @@ Las biopsias se toman por vía transcervical y pueden arrastrar microbiota o cé
 
 ### GSE86491
 
-La fase del ciclo es la principal fuente de variación. El primer componente principal (62,8 % de la varianza) separa perfectamente las biopsias proliferativas de las de la ventana de implantación, y ninguna métrica técnica lo explica más que en una parte pequeña. La donante explica componentes menores (PC3-PC7), una variación entre mujeres que el diseño pareado quita del error.
+La fase del ciclo es la principal fuente de variación. El primer componente principal (62,8 % de la varianza) separa perfectamente las biopsias proliferativas de las de la ventana de implantación, y ninguna métrica técnica lo explica más que en una parte pequeña. La donante explica componentes menores (PC3-PC7, sobre todo PC5-PC7), una variación entre mujeres que el diseño pareado quita del error.
 
 Los genotipos (@sec-genotipos) confirman que las biopsias consecutivas proceden de la misma mujer (T01-T02, T03-T04… T13-T14; donantes D1 a D7), con una biopsia de cada fase por donante.
 

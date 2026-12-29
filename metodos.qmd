@@ -8,7 +8,7 @@ Las 22 muestras de RNA-seq (24 runs) se descargaron de ENA con nf-core/fetchngs 
 
 ### Identidad de las muestras {#sec-genotipos}
 
-GEO no indica qué biopsias de GSE86491 proceden de la misma mujer, y el diseño pareado lo necesita. Para averiguarlo se compararon los genotipos de las 22 muestras en 16469 SNP comunes, leídos con bcftools 1.19 en las propias lecturas de RNA-seq, como en una prueba de paternidad. En GSE114296 sirvió para comprobar que todas las muestras son de la misma línea celular (@sec-anexo-genotipos).
+GEO no indica qué biopsias de GSE86491 proceden de la misma mujer, y el diseño pareado lo necesita. Para averiguarlo se compararon los genotipos de las 22 muestras en SNP comunes, leídos con bcftools 1.19 en las propias lecturas de RNA-seq, como en una prueba de paternidad. Se partió de 16469 sitios, de los que se conservaron 13957. En GSE114296 sirvió para comprobar que todas las muestras son de la misma línea celular (@sec-anexo-genotipos).
 
 ## Genes euterios
 
