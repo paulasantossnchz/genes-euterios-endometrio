@@ -4,7 +4,7 @@ La pregunta, la hipótesis y los datos son los de la Entrega 1. Los cambios téc
 
 ## Procesado de las lecturas
 
-Las 22 muestras de RNA-seq (24 runs) se descargaron de ENA con nf-core/fetchngs 1.13.0 y se procesaron juntas con nf-core/rnaseq 3.27.0 (Ewels et al., 2020): recorte con Trim Galore, alineamiento con STAR y cuantificación con Salmon, sobre el genoma GRCh38 y la anotación GENCODE 50. La calidad se revisó en el informe de MultiQC. Los comandos y las versiones están en la @sec-anexo-procesado.
+Las 22 muestras de RNA-seq (24 runs) se descargaron de ENA con nf-core/fetchngs 1.13.0 y se procesaron juntas con nf-core/rnaseq 3.27.0 (Ewels et al., 2020): recorte con Trim Galore, alineamiento con STAR y cuantificación con Salmon, sobre el genoma GRCh38 y la anotación GENCODE 50. Los dos pipelines se ejecutaron con Nextflow 26.10.4 (Di Tommaso et al., 2017). La calidad se revisó en el informe de MultiQC. Los comandos y las versiones están en la @sec-anexo-procesado.
 
 ### Identidad de las muestras {#sec-genotipos}
 

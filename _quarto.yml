@@ -1,4 +1,4 @@
-# Plantilla del book. Se copia a la raíz del proyecto (la carpeta con .here).
+# Configuración del book de Quarto.
 project:
   type: book
   output-dir: _book

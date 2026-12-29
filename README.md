@@ -65,4 +65,3 @@ Los datos de GEO (GSE234368) y STRING se descargan solos la primera vez en `data
 ## Notas
 
 - Los datos pesados (FASTQ, BAM, referencias, `work/`) están en `.gitignore`; se regeneran con los scripts.
-- Citar nf-core/rnaseq, nf-core/fetchngs y Nextflow según sus guías de citación.
